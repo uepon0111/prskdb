@@ -44,6 +44,11 @@
             padding: 0;
         }
 
+        :focus-visible {
+            outline: 2px solid var(--accent-color);
+            outline-offset: 2px;
+        }
+
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
             background-color: var(--secondary-bg);
@@ -251,16 +256,12 @@
             border: 1px solid var(--border-color);
             border-radius: var(--radius-md);
             padding: 16px;
-            margin: 0 20px 16px;
+            margin: 0 0 16px;
             box-shadow: var(--shadow-md);
             display: none;
             animation: fadeIn 0.2s ease;
         }
         .panel.show { display: block; }
-
-        #player-view-container .panel {
-            margin: 0 0 16px 0;
-        }
 
         .filter-section {
             margin-bottom: 16px;
@@ -365,18 +366,6 @@
             cursor: pointer;
         }
 
-        .panel-search-row {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 12px;
-            align-items: flex-start;
-        }
-
-        .panel-search-row .search-bar {
-            flex: 1 1 260px;
-            min-width: 0;
-        }
-
         .filter-search-large {
             width: 100%;
         }
@@ -420,7 +409,9 @@
         }
 
         main.with-mini-player .app-screen {
-            padding-bottom: 90px;
+            /* Padding lives on main.with-mini-player only; doubling it here
+               made the bottom gap 180px. */
+            padding-bottom: 20px;
         }
 
         .settings-shell {
@@ -587,9 +578,6 @@
         }
 
         @media (max-width: 600px) {
-            .panel-search-row {
-                flex-direction: column;
-            }
             .search-operator-control {
                 width: 100%;
             }
@@ -602,7 +590,10 @@
             }
             .range-with-value {
                 min-width: 0;
-                width: 55%;
+                width: 100%;
+            }
+            .range-with-value input {
+                min-width: 0;
             }
             .setting-row {
                 align-items: center;
@@ -693,8 +684,8 @@
         /* Main Content */
         main {
             padding: 20px;
-            min-height: calc(100vh - 80px);
-            padding-bottom: 20px; /* 展開メニュー使用 */
+            min-height: calc(100dvh - 80px);
+            padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); /* 展開メニュー使用 */
         }
         main.with-mini-player {
             padding-bottom: 90px;
@@ -710,6 +701,7 @@
             contain-intrinsic-size: 180px;
             contain: layout paint style;
             background: var(--primary-bg);
+            border: 2px solid transparent;
             border-radius: var(--radius-md);
             padding: 12px;
             box-shadow: var(--shadow-md);
@@ -760,6 +752,7 @@
             font-weight: bold;
             display: -webkit-box;
             -webkit-line-clamp: 2;
+            line-clamp: 2;
             -webkit-box-orient: vertical;
             overflow: hidden;
             text-overflow: ellipsis;
@@ -772,6 +765,7 @@
             font-size: 11px;
             color: var(--text-sub);
             width: 100%;
+            min-width: 0;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
@@ -780,9 +774,17 @@
             align-items: center;
             text-align: left;
         }
+        .music-item .meta > * {
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
 
         /* Layout Types */
         .layout-1 { grid-template-columns: 1fr; }
+        .layout-1 .music-item { contain-intrinsic-size: 96px; }
+        .layout-3 .music-item { contain-intrinsic-size: 300px; }
+        .layout-5 .music-item { contain-intrinsic-size: 220px; }
         .layout-1 .music-item {
             flex-direction: row;
             text-align: left;
@@ -799,9 +801,10 @@
         .layout-1 .music-item .info-container {
             align-items: flex-start;
         }
-        .layout-1 .music-item .title { 
+        .layout-1 .music-item .title {
             font-size: 15px;
             -webkit-line-clamp: 1;
+            line-clamp: 1;
             min-height: auto;
         }
         
@@ -819,7 +822,7 @@
         }
         .player-main-sticky {
             position: sticky;
-            top: 90px;
+            top: 76px;
             flex: 0 0 380px;
             max-width: 100%;
             min-width: 0; /* Changed: フレックスアイテムの縮小を許可しウィジェット拡張を防ぐ */
@@ -979,6 +982,7 @@
             border-top: 1px solid var(--border-color);
             box-shadow: 0 -4px 10px rgba(0,0,0,0.05);
             padding: 8px 16px;
+            padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
             z-index: 90;
             gap: 16px;
             display: none;
@@ -1027,7 +1031,8 @@
             top: 0; left: 0; right: 0; bottom: 0;
             background: rgba(0,0,0,0.6);
             backdrop-filter: blur(4px);
-            z-index: 1000;
+            /* Above the side menu (1101) so a modal never opens underneath it. */
+            z-index: 1200;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -1103,6 +1108,7 @@
             box-shadow: var(--shadow-md);
             object-fit: cover;
             display: block;
+            margin: 0 auto;
             background: var(--secondary-bg);
         }
 
@@ -1350,6 +1356,7 @@
             .player-buttons-row { gap: 8px; }
             .player-buttons button, .player-buttons-row button { padding: 4px; }
             .player-buttons button .material-icons-round, .player-buttons-row button .material-icons-round { font-size: 28px; }
+            .player-buttons #play-pause-btn .material-icons-round,
             .player-buttons #p-play-pause-btn .material-icons-round,
             .player-buttons-row #p-play-pause-btn .material-icons-round { font-size: 40px; }
 
@@ -1396,7 +1403,7 @@
             .layout-1 .music-item .title { font-size: 14px; }
             
             .layout-3 { grid-template-columns: repeat(2, 1fr); gap: 8px; }
-            .layout-5 { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+            .layout-5 { grid-template-columns: repeat(2, 1fr); gap: 6px; }
             
             .music-item { padding: 8px; }
             .music-item .title { font-size: 12px; }
@@ -1482,7 +1489,7 @@
         }
         .playlist-card {
             background: var(--primary-bg);
-            border: 1px solid var(--border-color);
+            border: 2px solid var(--border-color);
             border-radius: var(--radius-md);
             box-shadow: var(--shadow-sm);
             padding: 16px;
@@ -1757,7 +1764,7 @@
             </button>
             <div class="controls">
                 <span id="list-only-controls" style="display: flex; gap: 8px; align-items: center;">
-                    <button class="icon-btn" id="btn-filter" title="絞り込み"><span class="material-icons-round">filter_alt</span></button>
+                    <button class="icon-btn" id="btn-filter" title="絞り込み" aria-label="絞り込み"><span class="material-icons-round">filter_alt</span></button>
                     <div style="width: 1px; height: 24px; background: var(--border-color); margin: 0 4px;"></div>
                     <button class="icon-btn" id="btn-layout-1" title="1列表示" aria-label="1列表示"><span class="material-icons-round">view_list</span></button>
                     <button class="icon-btn active" id="btn-layout-3" title="2列表示（PCでは3列）" aria-label="2列表示（PCでは3列）"><span class="material-icons-round">grid_view</span></button>
@@ -1765,7 +1772,7 @@
                 </span>
 
                 <span id="player-only-controls" style="display: none; gap: 8px; align-items: center;">
-                    <button class="icon-btn" id="p-btn-filter" title="絞り込み"><span class="material-icons-round">filter_alt</span></button>
+                    <button class="icon-btn" id="p-btn-filter" title="絞り込み" aria-label="絞り込み"><span class="material-icons-round">filter_alt</span></button>
                 </span>
                 
             </div>
@@ -1841,7 +1848,7 @@
                             <option value="master">Master</option>
                             <option value="append">Append</option>
                         </select>
-                        <button class="icon-btn active" id="btn-sort-order" title="昇順/降順切り替え">
+                        <button class="icon-btn active" id="btn-sort-order" title="昇順/降順切り替え" aria-label="昇順/降順切り替え">
                             <span class="material-icons-round" id="sort-order-icon">arrow_downward</span>
                         </button>
                     </div>
@@ -1950,7 +1957,7 @@
                             <option value="master">Master</option>
                             <option value="append">Append</option>
                         </select>
-                        <button class="icon-btn active" id="p-btn-sort-order" title="昇順/降順切り替え">
+                        <button class="icon-btn active" id="p-btn-sort-order" title="昇順/降順切り替え" aria-label="昇順/降順切り替え">
                             <span class="material-icons-round" id="p-sort-order-icon">arrow_downward</span>
                         </button>
                     </div>
@@ -1965,7 +1972,7 @@
 
                 <div class="player-main-sticky">
                     <div class="player-main">
-                        <img id="p-jacket" class="detail-jacket" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt="jacket" onerror="handleImageError(this)">
+                        <img id="p-jacket" class="detail-jacket" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt="" onerror="handleImageError(this)">
                         <h2 id="p-title">選択されていません</h2>
                         
                         <div id="p-credits" style="font-size: 12px; color: var(--text-sub); text-align: center; margin: -8px 0 8px 0; width: 100%; display: none;">
@@ -1984,15 +1991,15 @@
                             </div>
                             <div class="player-buttons">
                                 <div class="player-buttons-row">
-                                    <button id="p-btn-back-10" title="10秒戻る"><span class="material-icons-round">replay_10</span></button>
-                                    <button id="p-btn-prev" title="前の曲"><span class="material-icons-round">skip_previous</span></button>
-                                    <button id="p-play-pause-btn"><span class="material-icons-round" id="p-play-icon">play_arrow</span></button>
-                                    <button id="p-btn-next" title="次の曲"><span class="material-icons-round">skip_next</span></button>
-                                    <button id="p-btn-forward-10" title="10秒進む"><span class="material-icons-round">forward_10</span></button>
+                                    <button id="p-btn-back-10" title="10秒戻る" aria-label="10秒戻る"><span class="material-icons-round">replay_10</span></button>
+                                    <button id="p-btn-prev" title="前の曲" aria-label="前の曲"><span class="material-icons-round">skip_previous</span></button>
+                                    <button id="p-play-pause-btn" aria-label="再生/一時停止"><span class="material-icons-round" id="p-play-icon">play_arrow</span></button>
+                                    <button id="p-btn-next" title="次の曲" aria-label="次の曲"><span class="material-icons-round">skip_next</span></button>
+                                    <button id="p-btn-forward-10" title="10秒進む" aria-label="10秒進む"><span class="material-icons-round">forward_10</span></button>
                                 </div>
                                 <div class="player-buttons-row">
-                                    <button class="mode-btn" id="p-btn-shuffle" title="シャッフル (オフ)"><span class="material-icons-round">shuffle</span></button>
-                                    <button class="mode-btn" id="p-btn-repeat" title="リピート (オフ)"><span class="material-icons-round" id="p-repeat-icon">repeat</span></button>
+                                    <button class="mode-btn" id="p-btn-shuffle" title="シャッフル (オフ)" aria-label="シャッフル"><span class="material-icons-round">shuffle</span></button>
+                                    <button class="mode-btn" id="p-btn-repeat" title="リピート (オフ)" aria-label="リピート"><span class="material-icons-round" id="p-repeat-icon">repeat</span></button>
                                 </div>
                             </div>
                         </div>
@@ -2130,17 +2137,17 @@
     <!-- Mini Player for List View -->
     <div id="mini-player" class="mini-player">
         <div class="mini-progress-bar"><div id="mini-progress" class="mini-progress-fill"></div></div>
-        <img id="mini-jacket" class="mini-jacket" src="" alt="jacket" onerror="handleImageError(this)">
+        <img id="mini-jacket" class="mini-jacket" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt="" onerror="handleImageError(this)">
         <div class="mini-info" id="mini-info-area" title="プレイヤーを開く">
             <div id="mini-title" class="mini-title"><span class="scroll-text">Title</span></div>
             <div id="mini-vocal" class="mini-vocal"><span class="scroll-text">Vocal</span></div>
         </div>
         <div class="mini-controls">
-            <button id="mini-btn-prev" class="icon-btn" title="前の曲"><span class="material-icons-round">skip_previous</span></button>
-            <button id="mini-btn-back-10" class="icon-btn" title="10秒戻る"><span class="material-icons-round">replay_10</span></button>
-            <button id="mini-play-pause-btn" class="icon-btn"><span class="material-icons-round" id="mini-play-icon">play_arrow</span></button>
-            <button id="mini-btn-forward-10" class="icon-btn" title="10秒進む"><span class="material-icons-round">forward_10</span></button>
-            <button id="mini-next-btn" class="icon-btn" title="次の曲"><span class="material-icons-round">skip_next</span></button>
+            <button id="mini-btn-prev" class="icon-btn" title="前の曲" aria-label="前の曲"><span class="material-icons-round">skip_previous</span></button>
+            <button id="mini-btn-back-10" class="icon-btn" title="10秒戻る" aria-label="10秒戻る"><span class="material-icons-round">replay_10</span></button>
+            <button id="mini-play-pause-btn" class="icon-btn" aria-label="再生/一時停止"><span class="material-icons-round" id="mini-play-icon">play_arrow</span></button>
+            <button id="mini-btn-forward-10" class="icon-btn" title="10秒進む" aria-label="10秒進む"><span class="material-icons-round">forward_10</span></button>
+            <button id="mini-next-btn" class="icon-btn" title="次の曲" aria-label="次の曲"><span class="material-icons-round">skip_next</span></button>
         </div>
     </div>
     
@@ -2167,7 +2174,7 @@
     </aside>
 
     <!-- Playlist Song Picker Modal -->
-    <div id="playlist-picker-modal" class="modal-overlay">
+    <div id="playlist-picker-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="playlist-picker-title">
         <div class="modal-content playlist-picker-modal-content">
             <div class="modal-header">
                 <h2 id="playlist-picker-title">曲を追加</h2>
@@ -2201,7 +2208,7 @@
     </div>
 
     <!-- Playlist Share/Import Modal -->
-    <div id="playlist-share-modal" class="modal-overlay">
+    <div id="playlist-share-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="playlist-share-modal-title">
         <div class="modal-content">
             <div class="modal-header">
                 <h2 id="playlist-share-modal-title">再生リストを共有</h2>
@@ -2226,11 +2233,11 @@
     </div>
 
     <!-- Detail Modal -->
-    <div id="detail-modal" class="modal-overlay">
+    <div id="detail-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-title-top">
         <div class="modal-content">
             <div class="modal-header">
                 <h2 id="modal-title-top">Title</h2>
-                <button class="icon-btn" id="btn-close-modal"><span class="material-icons-round">close</span></button>
+                <button class="icon-btn" id="btn-close-modal" title="閉じる" aria-label="閉じる"><span class="material-icons-round">close</span></button>
             </div>
             <div class="modal-body" id="modal-body-content">
             </div>
@@ -2241,18 +2248,104 @@
 
     <script>
         function handleImageError(img) {
-            if (!img.dataset.retried) {
+            // A data: URI can never be "retried" over the network; go straight to
+            // the visible placeholder instead of looping on it.
+            const isDataUri = String(img.src || '').startsWith('data:');
+            if (!img.dataset.retried && !isDataUri) {
                 img.dataset.retried = 'true';
-                const url = new URL(img.src, window.location.href);
-                url.searchParams.set('t', Date.now());
-                img.src = url.toString();
+                try {
+                    const url = new URL(img.src, window.location.href);
+                    url.searchParams.set('t', Date.now());
+                    img.src = url.toString();
+                } catch (e) {
+                    img.dataset.retried = 'true';
+                    img.onerror = null;
+                    img.src = JACKET_PLACEHOLDER_SVG;
+                }
             } else {
-                img.src = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
+                // Single retry already spent (or the src was a data URI): show a
+                // visible "no jacket" placeholder instead of the transparent GIF,
+                // so a genuinely missing asset (e.g. id 797) does not look broken.
+                img.onerror = null;
+                img.src = JACKET_PLACEHOLDER_SVG;
             }
         }
 
         const DB_BASE = 'https://sekai-world.github.io/sekai-master-db-diff';
         const ASSET_BASE = 'https://storage.sekai.best/sekai-jp-assets';
+
+        // Transparent 1px GIF (used as the neutral image placeholder).
+        const TRANSPARENT_GIF = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
+        // Visible placeholder shown when a jacket is genuinely missing (e.g. id 797,
+        // whose jacket 404s on the asset server). Replaces the invisible GIF so a
+        // missing jacket no longer looks like a broken/blank card.
+        const JACKET_PLACEHOLDER_SVG = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">' +
+            '<rect width="512" height="512" fill="#e2e8f0"/>' +
+            '<text x="256" y="225" font-size="120" text-anchor="middle" fill="#94a3b8">\u266a</text>' +
+            '<text x="256" y="300" font-size="28" text-anchor="middle" fill="#64748b">\u30b8\u30e3\u30b1\u30c3\u30c8\u306a\u3057</text>' +
+            '</svg>');
+
+        // 1. safeStorage: localStorage can throw (private mode / quota / disabled).
+        // Never let a storage failure kill the whole script.
+        const safeStorage = {
+            get(key) { try { return window.localStorage.getItem(key); } catch (e) { return null; } },
+            set(key, value) { try { window.localStorage.setItem(key, value); return true; } catch (e) { return false; } },
+            remove(key) { try { window.localStorage.removeItem(key); return true; } catch (e) { return false; } }
+        };
+
+        // 3. escapeHTML for any user/data-derived string interpolated into HTML.
+        function escapeHTML(value) {
+            return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+
+        // 7. Set an <img> src, clearing the single-retry flag so a reused element
+        // (player/mini jackets) retries again for its new track instead of going
+        // straight to the placeholder.
+        function setImgSrc(img, src) {
+            if (!img) return;
+            delete img.dataset.retried;
+            img.src = src;
+        }
+
+        // 5. Seek helpers: only seek when metadata is loaded and duration is finite.
+        function safeSeek(audio, target) {
+            if (!audio) return false;
+            try {
+                if (audio.readyState < 1) return false;
+                const dur = audio.duration;
+                if (!Number.isFinite(dur) || dur <= 0) return false;
+                audio.currentTime = Math.max(0, Math.min(dur, Number(target) || 0));
+                return true;
+            } catch (e) { return false; }
+        }
+        function seekBy(audio, delta) {
+            if (!audio) return false;
+            try { return safeSeek(audio, (audio.currentTime || 0) + delta); } catch (e) { return false; }
+        }
+        // 5. Silence-skip start: 8s, clamped so it never lands at/past the end.
+        function skipSilenceStart(audio) {
+            if (!skipSilence) return 0;
+            const dur = audio ? audio.duration : NaN;
+            if (Number.isFinite(dur) && dur > 1) return Math.min(8, dur - 1);
+            return 0;
+        }
+
+        // 9. Body-scroll lock with a counter: closing one modal must not re-enable
+        // scrolling while another modal (or the side menu) is still open.
+        let bodyScrollLockCount = 0;
+        function lockBodyScroll() { bodyScrollLockCount++; document.body.style.overflow = 'hidden'; }
+        function releaseBodyScroll() {
+            bodyScrollLockCount = Math.max(0, bodyScrollLockCount - 1);
+            if (bodyScrollLockCount === 0) document.body.style.overflow = '';
+        }
+
+        // 5. Per-track tokens: stale loadedmetadata/canplay handlers from a previous
+        // track must not act on the current one.
+        let pAudioToken = 0;
+        let mAudioToken = 0;
+        // 6. Shuffle history so playPrev returns to the actually-previous track.
+        const shuffleHistory = [];
 
         let musics = [], difficulties = [], vocals = [], gameChars = [], outsideChars = [], tags = [], originals = [];
         let diffMap = new Map(), vocalMap = new Map(), tagMap = new Map(), origMap = new Map();
@@ -2289,9 +2382,9 @@
             token: 0
         };
 
-        const LIST_INITIAL_BATCH = 160;
+        const LIST_INITIAL_BATCH = 40;
         const LIST_APPEND_BATCH = 100;
-        const PLAYER_LIST_INITIAL_BATCH = 120;
+        const PLAYER_LIST_INITIAL_BATCH = 40;
         const PLAYER_LIST_APPEND_BATCH = 80;
         const PICKER_INITIAL_BATCH = 40;
         const PICKER_APPEND_BATCH = 30;
@@ -2361,9 +2454,9 @@
         let playlistShareTargetId = null;
         let currentPlaylist = [];
         let playingPlaylistId = null;
-        let isShuffle = localStorage.getItem(`${PLAYBACK_SETTINGS_STORAGE_KEY}:shuffle`) === 'true';
-        let repeatMode = ['none', 'all', 'one'].includes(localStorage.getItem(`${PLAYBACK_SETTINGS_STORAGE_KEY}:repeat`))
-            ? localStorage.getItem(`${PLAYBACK_SETTINGS_STORAGE_KEY}:repeat`)
+        let isShuffle = safeStorage.get(`${PLAYBACK_SETTINGS_STORAGE_KEY}:shuffle`) === 'true';
+        let repeatMode = ['none', 'all', 'one'].includes(safeStorage.get(`${PLAYBACK_SETTINGS_STORAGE_KEY}:repeat`))
+            ? safeStorage.get(`${PLAYBACK_SETTINGS_STORAGE_KEY}:repeat`)
             : 'none';
 
         const pAudio = new Audio();
@@ -2382,9 +2475,9 @@
         let mIsSeeking = false;
         let mAudioRetryCount = 0;
 
-        let skipSilence = localStorage.getItem('skipSilence') === 'true';
-        let defaultVocalPref = normalizeDefaultVocalPref(localStorage.getItem('defaultVocalPref'));
-        localStorage.setItem('defaultVocalPref', defaultVocalPref);
+        let skipSilence = safeStorage.get('skipSilence') === 'true';
+        let defaultVocalPref = normalizeDefaultVocalPref(safeStorage.get('defaultVocalPref'));
+        safeStorage.set('defaultVocalPref', defaultVocalPref);
 
         const DEFAULT_SPEECH_SETTINGS = {
             enabled: true,
@@ -2773,7 +2866,7 @@
         function loadPlaylists() {
             let stored = [];
             try {
-                const raw = localStorage.getItem(PLAYLIST_STORAGE_KEY);
+                const raw = safeStorage.get(PLAYLIST_STORAGE_KEY);
                 if (raw) stored = JSON.parse(raw);
             } catch (e) {
                 stored = [];
@@ -2788,9 +2881,12 @@
             defaultPlaylist.songIds = musics.map(m => String(m.id));
             defaultPlaylist.tracks = [];
             playlists = [defaultPlaylist, ...custom];
-            try { localStorage.setItem(PLAYLIST_STORAGE_KEY, JSON.stringify(playlists)); } catch (e) {}
+            // Do not write back on load: normalisation is in-memory only, so
+            // merely opening the app never rewrites (or loses) stored data.
+            // The next real save persists any migrated form.
         }
 
+        let savePlaylistsFailureAlerted = false;
         function savePlaylists() {
             playlistTrackListCache.clear();
             // 保存前にカスタム再生リストのsongIdsをtracksから同期し、旧形式との互換性も維持する。
@@ -2803,7 +2899,13 @@
                     playlist.songIds = [...new Set(playlist.tracks.map(t => t.songId))];
                 }
             });
-            try { localStorage.setItem(PLAYLIST_STORAGE_KEY, JSON.stringify(playlists)); } catch (e) {}
+            if (safeStorage.set(PLAYLIST_STORAGE_KEY, JSON.stringify(playlists))) return true;
+            console.warn('savePlaylists: storage write failed');
+            if (!savePlaylistsFailureAlerted) {
+                savePlaylistsFailureAlerted = true;
+                alert('再生リストの保存に失敗しました。ブラウザのストレージ容量や設定を確認してください。');
+            }
+            return false;
         }
 
         function getActivePlaylist() {
@@ -2845,8 +2947,8 @@
 
         function saveGlobalPlaybackSettings() {
             try {
-                localStorage.setItem(`${PLAYBACK_SETTINGS_STORAGE_KEY}:shuffle`, String(!!isShuffle));
-                localStorage.setItem(`${PLAYBACK_SETTINGS_STORAGE_KEY}:repeat`, repeatMode);
+                safeStorage.set(`${PLAYBACK_SETTINGS_STORAGE_KEY}:shuffle`, String(!!isShuffle));
+                safeStorage.set(`${PLAYBACK_SETTINGS_STORAGE_KEY}:repeat`, repeatMode);
             } catch (e) {}
         }
 
@@ -3016,11 +3118,9 @@
 
             // 別の再生リストを閲覧している間は、メインプレイヤーを「未選択」にする。
             // 実際の再生状態(pCurrentMusic / playingPlaylistId)は保持し、ミニプレイヤーから復帰できるようにする。
-            if (activePlaylistId === playingPlaylistId && pCurrentMusic) {
-                updatePlayerPageInfo();
-            } else {
-                updatePlayerPageInfo();
-            }
+            // updatePlayerPageInfo() no longer rebuilds the lists, so this single
+            // call cannot double-render (renderPlayerList above is the only build).
+            updatePlayerPageInfo();
 
             updateRepeatShuffleUI();
             updateMiniPlayerVisibility();
@@ -3110,9 +3210,19 @@
             if (!playlist || playlist.default) return;
             if (!confirm(`「${playlist.name}」を削除しますか？\nこの操作は元に戻せません。`)) return;
             const wasActive = activePlaylistId === id;
+            const wasPlaying = playingPlaylistId === id;
+            const wasActiveView = wasActive && document.getElementById('playlist-active-view')?.style.display !== 'none';
             playlists = playlists.filter(p => p.id !== id);
             savePlaylists();
+            if (wasPlaying) {
+                playingPlaylistId = null;
+                try { pAudio.pause(); } catch (e) {}
+                pCurrentMusic = null;
+                pCurrentVocal = null;
+                cancelPlayerSpeech();
+            }
             if (wasActive) activePlaylistId = DEFAULT_PLAYLIST_ID;
+            if (wasActiveView) { showPlaylistSelectionView(); return; }
             renderPlaylistSelection();
         }
 
@@ -3141,15 +3251,16 @@
             const search = document.getElementById('playlist-picker-search-input');
             if (search) search.value = '';
             renderPlaylistPickerList();
+            if (!modal.classList.contains('show')) lockBodyScroll();
             modal.classList.add('show');
-            document.body.style.overflow = 'hidden';
             requestAnimationFrame(() => input.focus());
         }
 
         function closePlaylistPicker() {
             const modal = document.getElementById('playlist-picker-modal');
-            if (modal) modal.classList.remove('show');
-            document.body.style.overflow = '';
+            if (!modal || !modal.classList.contains('show')) return;
+            modal.classList.remove('show');
+            releaseBodyScroll();
         }
 
         function togglePlaylistPickerSongVocal(musicId, vocalKey, checked) {
@@ -3199,7 +3310,7 @@
 
             const img = document.createElement('img');
             img.src = getJacketUrl(m.id);
-            img.alt = 'jacket';
+            img.alt = m.title;
             img.loading = 'lazy';
             img.fetchPriority = 'low';
             img.decoding = 'async';
@@ -3317,7 +3428,13 @@
         function updatePlaylistPickerCounts() {
             const countEl = document.getElementById('playlist-picker-count');
             const selectedEl = document.getElementById('playlist-picker-selected-count');
-            const count = playlistPickerSelectedIds.size;
+            // Count distinct songs, not vocal variants of the same song.
+            const songIds = new Set();
+            playlistPickerSelectedIds.forEach(key => {
+                const parsed = parsePlaylistTrackKey(key);
+                if (parsed) songIds.add(parsed.songId);
+            });
+            const count = songIds.size;
             if (countEl) countEl.textContent = `${count}曲選択`;
             if (selectedEl) selectedEl.textContent = `${count}曲`;
         }
@@ -3492,15 +3609,17 @@
                 copyBtn.style.display = 'none';
                 importBtn.style.display = 'inline-flex';
             }
+            if (!modal.classList.contains('show')) lockBodyScroll();
             modal.classList.add('show');
-            document.body.style.overflow = 'hidden';
             if (playlistShareMode === 'import') requestAnimationFrame(() => textarea.focus());
         }
 
         function closePlaylistShareModal() {
             const modal = document.getElementById('playlist-share-modal');
-            if (modal) modal.classList.remove('show');
-            document.body.style.overflow = '';
+            if (modal && modal.classList.contains('show')) {
+                modal.classList.remove('show');
+                releaseBodyScroll();
+            }
             playlistShareTargetId = null;
             playlistShareMode = 'import';
         }
@@ -3580,7 +3699,7 @@
 
         function loadSpeechSettings() {
             try {
-                const raw = localStorage.getItem('speechInfoSettings');
+                const raw = safeStorage.get('speechInfoSettings');
                 if (raw) {
                     const parsed = JSON.parse(raw);
                     if (parsed && typeof parsed === 'object') {
@@ -3700,7 +3819,9 @@
                 musicById.set(id, m);
                 musicIdSet.add(id);
                 const textParts = [m.title, m.pronunciation, m.lyricist, m.composer, m.arranger];
-                m._searchText = textParts.map(v => String(v ?? '')).join(' ').toLowerCase();
+                const vocalText = (vocalMap.get(m.id) || []).map(getVocalDisplayName).join(' ');
+                // Search covers id + vocal names too, exactly like the picker search.
+                m._searchText = [...textParts, String(m.id), vocalText].map(v => String(v ?? '')).join(' ').toLowerCase();
                 m._pickerSearchText = m._searchText;
                 m._sortTitle = String(m.pronunciation || m.title || '');
                 m._publishedAt = m.publishedAt || 0;
@@ -3712,8 +3833,6 @@
                         m._characterKeys.add(`${type}_${c.characterId}`);
                     });
                 });
-                const vocalText = (vocalMap.get(m.id) || []).map(getVocalDisplayName).join(' ');
-                m._pickerSearchText = `${m._searchText} ${vocalText}`.toLowerCase();
                 m._difficultyLevels = Object.create(null);
                 const d = diffMap.get(m.id) || {};
                 Object.keys(d).forEach(key => {
@@ -3757,24 +3876,88 @@
             }
         }
 
+        // Visible banner for partial data failures (non-required files fell back
+        // to empty). Inserted once; the button reloads to retry the whole load.
+        function showDataWarningBanner(failedFiles) {
+            if (document.getElementById('data-warning-banner')) return;
+            const banner = document.createElement('div');
+            banner.id = 'data-warning-banner';
+            banner.setAttribute('role', 'alert');
+            banner.style.cssText = 'margin:0 0 12px;padding:12px 16px;background:#fef3c7;border:1px solid #f59e0b;border-radius:12px;color:#92400e;font-size:13px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;';
+            const text = document.createElement('span');
+            text.textContent = '一部のデータが読み込めませんでした（' + failedFiles.join('、') + '）。該当する情報が表示されない場合があります。';
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'secondary-btn';
+            btn.textContent = '再読み込み';
+            btn.addEventListener('click', () => window.location.reload());
+            banner.append(text, btn);
+            const anchor = document.getElementById('list-view-container');
+            if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(banner, anchor);
+            else document.querySelector('main')?.prepend(banner);
+        }
+
+        function showLoadingFailure(message) {
+            const loadingEl = document.getElementById('loading');
+            if (!loadingEl) return;
+            loadingEl.innerHTML = '';
+            const msg = document.createElement('p');
+            msg.textContent = message;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'apply-btn';
+            btn.textContent = '再試行';
+            btn.addEventListener('click', () => window.location.reload());
+            loadingEl.append(msg, btn);
+            loadingEl.style.display = 'flex';
+        }
+
         async function init() {
+            const loadingEl = document.getElementById('loading');
+            let loaded = false;
             try {
                 const fetchJson = async (url) => {
-                    const response = await fetch(url);
-                    if (!response.ok) throw new Error(`HTTP ${response.status}: ${url}`);
-                    return response.json();
+                    let lastError = null;
+                    for (let attempt = 0; attempt < 2; attempt++) {
+                        try {
+                            const signal = (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function')
+                                ? AbortSignal.timeout(15000) : undefined;
+                            const response = await fetch(url, signal ? { signal } : undefined);
+                            if (!response.ok) throw new Error(`HTTP ${response.status}: ${url}`);
+                            return await response.json();
+                        } catch (e) {
+                            lastError = e;
+                        }
+                    }
+                    throw lastError;
                 };
-                const results = await Promise.all([
-                    fetchJson(`${DB_BASE}/musics.json`),
-                    fetchJson(`${DB_BASE}/musicDifficulties.json`),
-                    fetchJson(`${DB_BASE}/musicVocals.json`),
-                    fetchJson(`${DB_BASE}/gameCharacters.json`),
-                    fetchJson(`${DB_BASE}/outsideCharacters.json`),
-                    fetchJson(`${DB_BASE}/musicTags.json`),
-                    fetchJson(`${DB_BASE}/musicOriginals.json`)
-                ]);
-
-                [musics, difficulties, vocals, gameChars, outsideChars, tags, originals] = results;
+                const FILES = [
+                    ['musics', 'musics.json'],
+                    ['difficulties', 'musicDifficulties.json'],
+                    ['vocals', 'musicVocals.json'],
+                    ['gameChars', 'gameCharacters.json'],
+                    ['outsideChars', 'outsideCharacters.json'],
+                    ['tags', 'musicTags.json'],
+                    ['originals', 'musicOriginals.json']
+                ];
+                const results = await Promise.allSettled(
+                    FILES.map(([, file]) => fetchJson(`${DB_BASE}/${file}`))
+                );
+                const failedFiles = [];
+                const values = results.map((r, i) => {
+                    if (r.status !== 'fulfilled' || !Array.isArray(r.value)) {
+                        failedFiles.push(FILES[i][1]);
+                        return [];
+                    }
+                    return r.value;
+                });
+                // musics.json is required: without it there is nothing to show.
+                if (results[0].status !== 'fulfilled' || !Array.isArray(results[0].value)) {
+                    console.error('Failed to load musics.json:', results[0].status === 'rejected' ? results[0].reason : 'not an array');
+                    showLoadingFailure('データの読み込みに失敗しました。通信状況を確認して再試行してください。');
+                    return;
+                }
+                [musics, difficulties, vocals, gameChars, outsideChars, tags, originals] = values;
 
                 difficulties.forEach(d => {
                     if (!diffMap.has(d.musicId)) diffMap.set(d.musicId, {});
@@ -3804,13 +3987,15 @@
                 updateRepeatShuffleUI();
                 renderList();
                 renderPlayerList();
-                document.getElementById('loading').style.display = 'none';
+                loaded = true;
+                if (failedFiles.length > 0) showDataWarningBanner(failedFiles);
             } catch (err) {
                 console.error(err);
-                alert('データの読み込みに失敗しました。');
+                showLoadingFailure('データの読み込みに失敗しました。通信状況を確認して再試行してください。');
+            } finally {
+                if (loaded && loadingEl) loadingEl.style.display = 'none';
             }
         }
-
         const getJacketUrl = (id) => {
             if (!id) return 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
             const pad = String(id).padStart(3, '0');
@@ -3985,7 +4170,7 @@
 
         function saveSpeechSettings() {
             try {
-                localStorage.setItem('speechInfoSettings', JSON.stringify(speechInfoSettings));
+                safeStorage.set('speechInfoSettings', JSON.stringify(speechInfoSettings));
             } catch (e) {}
         }
 
@@ -4139,6 +4324,9 @@
 
         function cancelPlayerSpeech() {
             clearPlayerSpeechTimers();
+            // Also cancel the end-of-track speech/advance timers, or a cancelled
+            // speech could still advance the track later.
+            cancelSpeechSchedule();
             pSpeechActiveJobId = ++pSpeechUtteranceId;
             pSpeechJobQueued = false;
             pSpeechAttemptCount = 0;
@@ -4425,13 +4613,13 @@
             
             if (sKey === 'id') {
                 text = `ID: ${music.id}`;
-                html = text;
+                html = escapeHTML(text);
             } else if (sKey === 'title') {
                 text = music.pronunciation || getTagName(music.id);
-                html = text;
+                html = escapeHTML(text);
             } else if (sKey === 'publishedAt') {
                 text = formatDate(music.publishedAt);
-                html = text;
+                html = escapeHTML(text);
             } else if (sKey === 'level') {
                 const level = music._difficultyLevels?.[sDiff]?.playLevel || '-';
                 const diffStr = sDiff.charAt(0).toUpperCase() + sDiff.slice(1);
@@ -4439,12 +4627,16 @@
                 html = `<span class="diff-badge bg-${sDiff}" style="padding: 2px 8px; font-size: 10px; border-radius: 8px;">${diffStr} Lv.${level}</span>`;
             } else {
                 text = getTagName(music.id);
-                html = text;
+                html = escapeHTML(text);
             }
             return { text, html };
         };
         
-        const getAudioBaseUrl = (vocal) => `${ASSET_BASE}/music/long/${vocal.assetbundleName}/${vocal.assetbundleName}.mp3`;
+        const getAudioBaseUrl = (vocal) => {
+            const name = vocal?.assetbundleName ? String(vocal.assetbundleName).trim() : '';
+            if (!name) return '';
+            return `${ASSET_BASE}/music/long/${name}/${name}.mp3`;
+        };
 
         function getDefaultVocal(music, mVocals) {
             if (!mVocals || mVocals.length === 0) return null;
@@ -4539,6 +4731,7 @@
             const btnViewList = menuViewList;
             const btnViewPlayer = menuViewPlayer;
 
+            let sideMenuScrollLocked = false;
             const closeSideMenu = () => {
                 if (sideMenu) {
                     sideMenu.classList.remove('show');
@@ -4550,7 +4743,7 @@
                     menuToggleBtn.setAttribute('aria-label', 'メニューを開く');
                 }
                 if (menuToggleIcon) menuToggleIcon.textContent = 'menu';
-                document.body.style.overflow = '';
+                if (sideMenuScrollLocked) { releaseBodyScroll(); sideMenuScrollLocked = false; }
             };
 
             const openSideMenu = () => {
@@ -4564,7 +4757,7 @@
                     menuToggleBtn.setAttribute('aria-label', 'メニューを閉じる');
                 }
                 if (menuToggleIcon) menuToggleIcon.textContent = 'close';
-                document.body.style.overflow = 'hidden';
+                if (!sideMenuScrollLocked) { lockBodyScroll(); sideMenuScrollLocked = true; }
             };
 
             const toggleSideMenu = () => {
@@ -4715,8 +4908,8 @@
                 const div = document.createElement('div');
                 div.className = 'char-item';
                 div.innerHTML = `
-                    <img src="${ASSET_BASE}/character/character_sd_l/chr_sp_${c.id}.webp" alt="${c.givenName || ''}" loading="lazy" fetchpriority="low" decoding="async" onerror="handleImageError(this)">
-                    <span>${c.firstName || ''}${c.givenName || ''}</span>
+                    <img src="${ASSET_BASE}/character/character_sd_l/chr_sp_${c.id}.webp" alt="${escapeHTML((c.firstName || '') + (c.givenName || ''))}" loading="lazy" fetchpriority="low" decoding="async" onerror="handleImageError(this)">
+                    <span>${escapeHTML((c.firstName || '') + (c.givenName || ''))}</span>
                 `;
                 div.onclick = () => {
                     const key = `game_${c.id}`;
@@ -4784,14 +4977,14 @@
             if (miniPrev) miniPrev.addEventListener('click', (e) => { e.stopPropagation(); playPrev(); });
             if (miniBack10) miniBack10.addEventListener('click', (e) => {
                 e.stopPropagation();
-                pAudio.currentTime = Math.max(0, pAudio.currentTime - 10);
+                seekBy(pAudio, -10);
                 updatePositionState(pAudio);
                 updateMediaSessionPositionState(pAudio);
             });
             if (miniPlay) miniPlay.addEventListener('click', (e) => { e.stopPropagation(); togglePlayerPlay(); });
             if (miniForward10) miniForward10.addEventListener('click', (e) => {
                 e.stopPropagation();
-                if (pAudio.duration) pAudio.currentTime = Math.min(pAudio.duration, pAudio.currentTime + 10);
+                seekBy(pAudio, 10);
                 updatePositionState(pAudio);
                 updateMediaSessionPositionState(pAudio);
             });
@@ -4845,6 +5038,14 @@
 
             document.addEventListener('keydown', (e) => {
                 if (e.key === 'Escape') {
+                    const openModals = Array.from(document.querySelectorAll('.modal-overlay.show'));
+                    if (openModals.length > 0) {
+                        const top = openModals[openModals.length - 1];
+                        if (top.id === 'playlist-picker-modal') closePlaylistPicker();
+                        else if (top.id === 'playlist-share-modal') closePlaylistShareModal();
+                        else if (top.id === 'detail-modal') closeDetailModal();
+                        return;
+                    }
                     if (speechSettingsViewCont.style.display !== 'none') {
                         showSettingsView();
                     } else if (settingsViewCont.style.display !== 'none') {
@@ -4861,7 +5062,7 @@
                 skipTog.checked = skipSilence;
                 skipTog.addEventListener('change', (e) => {
                     skipSilence = e.target.checked;
-                    localStorage.setItem('skipSilence', skipSilence);
+                    safeStorage.set('skipSilence', skipSilence);
                 });
             }
 
@@ -4870,7 +5071,7 @@
                 vocalSel.value = defaultVocalPref;
                 vocalSel.addEventListener('change', (e) => {
                     defaultVocalPref = normalizeDefaultVocalPref(e.target.value);
-                    localStorage.setItem('defaultVocalPref', defaultVocalPref);
+                    safeStorage.set('defaultVocalPref', defaultVocalPref);
                     playlistTrackListCache.clear();
                 });
             }
@@ -5030,8 +5231,8 @@
                 const div = document.createElement('div');
                 div.className = 'char-item';
                 div.innerHTML = `
-                    <img src="${ASSET_BASE}/character/character_sd_l/chr_sp_${c.id}.webp" alt="${c.givenName || ''}" loading="lazy" fetchpriority="low" decoding="async" onerror="handleImageError(this)">
-                    <span>${c.firstName || ''}${c.givenName || ''}</span>
+                    <img src="${ASSET_BASE}/character/character_sd_l/chr_sp_${c.id}.webp" alt="${escapeHTML((c.firstName || '') + (c.givenName || ''))}" loading="lazy" fetchpriority="low" decoding="async" onerror="handleImageError(this)">
+                    <span>${escapeHTML((c.firstName || '') + (c.givenName || ''))}</span>
                 `;
                 div.onclick = () => {
                     const key = `game_${c.id}`;
@@ -5076,8 +5277,8 @@
             document.getElementById('p-btn-prev').addEventListener('click', playPrev);
             document.getElementById('p-btn-next').addEventListener('click', () => playNext(false));
 
-            document.getElementById('p-btn-back-10').addEventListener('click', () => { pAudio.currentTime = Math.max(0, pAudio.currentTime - 10); updatePositionState(pAudio); updateMediaSessionPositionState(pAudio); });
-            document.getElementById('p-btn-forward-10').addEventListener('click', () => { if(pAudio.duration) pAudio.currentTime = Math.min(pAudio.duration, pAudio.currentTime + 10); updatePositionState(pAudio); updateMediaSessionPositionState(pAudio); });
+            document.getElementById('p-btn-back-10').addEventListener('click', () => { seekBy(pAudio, -10); updatePositionState(pAudio); updateMediaSessionPositionState(pAudio); });
+            document.getElementById('p-btn-forward-10').addEventListener('click', () => { seekBy(pAudio, 10); updatePositionState(pAudio); updateMediaSessionPositionState(pAudio); });
 
             const btnShuffle = document.getElementById('p-btn-shuffle');
             btnShuffle.addEventListener('click', toggleShuffle);
@@ -5218,7 +5419,9 @@
 
                 if (valA < valB) return sOrder === 'asc' ? -1 : 1;
                 if (valA > valB) return sOrder === 'asc' ? 1 : -1;
-                return 0;
+                // Tie-break: newest first, then smallest id, so ordering is stable.
+                if (a._publishedAt !== b._publishedAt) return b._publishedAt - a._publishedAt;
+                return (Number(a.id) - Number(b.id)) || String(a.id).localeCompare(String(b.id));
             });
 
             setCachedFilterResult(cacheKey, filtered);
@@ -5246,10 +5449,10 @@
             return observer;
         }
 
-        function getImageAttributes(url, alt = 'jacket', eager = false) {
+        function getImageAttributes(url, alt = '', eager = false) {
             const priority = eager ? 'high' : 'low';
             const loading = eager ? 'eager' : 'lazy';
-            return `src="${url}" alt="${alt}" loading="${loading}" fetchpriority="${priority}" decoding="async" onerror="handleImageError(this)"`;
+            return `src="${url}" alt="${escapeHTML(alt)}" loading="${loading}" fetchpriority="${priority}" decoding="async" onerror="handleImageError(this)"`;
         }
 
         function appendMusicCards(container, state, batchSize, createCard) {
@@ -5286,14 +5489,15 @@
             const createCard = (m, isFirst) => {
                 const el = document.createElement('div');
                 el.className = 'music-item';
+                el.dataset.musicId = String(m.id);
                 if (pCurrentMusic && pCurrentMusic.id === m.id) el.classList.add('playing');
                 el.onclick = () => openDetail(m);
                 const meta = getMeta(m, sortKey, sortDiff);
                 el.innerHTML = `
-                    <img ${getImageAttributes(getJacketUrl(m.id), 'jacket', isFirst)}>
+                    <img ${getImageAttributes(getJacketUrl(m.id), m.title, isFirst)}>
                     <div class="info-container">
-                        <div class="title" title="${m.title}">${m.title}</div>
-                        <div class="meta" title="${meta.text}">${meta.html}</div>
+                        <div class="title" title="${escapeHTML(m.title)}">${escapeHTML(m.title)}</div>
+                        <div class="meta" title="${escapeHTML(meta.text)}">${meta.html}</div>
                     </div>
                 `;
                 return el;
@@ -5328,14 +5532,16 @@
                 const vocal = entry.vocal;
                 const el = document.createElement('div');
                 el.className = 'music-item';
+                el.dataset.musicId = String(m.id);
+                el.dataset.trackKey = entry.trackKey;
                 if (isCurrentPlayingPlaylist && currentTrackKey && currentTrackKey === entry.trackKey) el.classList.add('playing');
                 el.onclick = () => loadPlayerAudio(m, vocal, true, activePlaylistId, true);
                 const meta = getMeta(m, p_sortKey, p_sortDiff);
                 el.innerHTML = `
-                    <img ${getImageAttributes(getJacketUrl(m.id), 'jacket', isFirst)}>
+                    <img ${getImageAttributes(getJacketUrl(m.id), m.title, isFirst)}>
                     <div class="info-container">
-                        <div class="title" title="${m.title}">${m.title}</div>
-                        <div class="meta" title="${meta.text}">${meta.html}</div>
+                        <div class="title" title="${escapeHTML(m.title)}">${escapeHTML(m.title)}</div>
+                        <div class="meta" title="${escapeHTML(meta.text)}">${meta.html}</div>
                     </div>
                 `;
                 const info = el.querySelector('.info-container');
@@ -5381,7 +5587,7 @@
                 if (currentActiveVocal && currentActiveMusic?.id === music.id) {
                     isTarget = isCurrentVocal;
                 } else {
-                    isTarget = isModal ? (i === 0) : (v === getDefaultVocal(music, mVocals));
+                    isTarget = (v === getDefaultVocal(music, mVocals));
                 }
 
                 btn.className = `vocal-btn ${isTarget ? 'active' : ''}`;
@@ -5398,6 +5604,7 @@
 
                         const cImg = document.createElement('img');
                         cImg.src = `${ASSET_BASE}/character/character_sd_l/chr_sp_${c.characterId}.webp`;
+                        cImg.alt = name;
                         cImg.title = name;
                         cImg.onerror = function() {
                             if (!this.dataset.retried) {
@@ -5454,6 +5661,7 @@
             const img = document.createElement('img');
             img.className = 'detail-jacket';
             img.src = getJacketUrl(music.id);
+            img.alt = music.title;
             img.onerror = function() { handleImageError(this); };
             imgCont.appendChild(img);
             body.appendChild(imgCont);
@@ -5474,26 +5682,27 @@
                     <span id="time-duration">0:00</span>
                 </div>
                 <div class="player-buttons" style="flex-direction: row; gap: 12px;">
-                    <button id="btn-back-10" title="10秒戻る"><span class="material-icons-round">replay_10</span></button>
-                    <button id="btn-back-5" title="5秒戻る"><span class="material-icons-round">replay_5</span></button>
-                    <button id="play-pause-btn"><span class="material-icons-round" id="play-icon" style="font-size: 48px; color: var(--accent-color);">play_arrow</span></button>
-                    <button id="btn-forward-5" title="5秒進む"><span class="material-icons-round">forward_5</span></button>
-                    <button id="btn-forward-10" title="10秒進む"><span class="material-icons-round">forward_10</span></button>
+                    <button id="btn-back-10" title="10秒戻る" aria-label="10秒戻る"><span class="material-icons-round">replay_10</span></button>
+                    <button id="btn-back-5" title="5秒戻る" aria-label="5秒戻る"><span class="material-icons-round">replay_5</span></button>
+                    <button id="play-pause-btn" aria-label="再生/一時停止"><span class="material-icons-round" id="play-icon">play_arrow</span></button>
+                    <button id="btn-forward-5" title="5秒進む" aria-label="5秒進む"><span class="material-icons-round">forward_5</span></button>
+                    <button id="btn-forward-10" title="10秒進む" aria-label="10秒進む"><span class="material-icons-round">forward_10</span></button>
                 </div>
             `;
             body.appendChild(pCont);
 
             const seekBar = pCont.querySelector('#seek-bar');
             pCont.querySelector('#play-pause-btn').onclick = toggleModalPlay;
-            pCont.querySelector('#btn-back-10').onclick = () => { mAudio.currentTime = Math.max(0, mAudio.currentTime - 10); updatePositionState(mAudio); updateMediaSessionPositionState(mAudio); };
-            pCont.querySelector('#btn-back-5').onclick = () => { mAudio.currentTime = Math.max(0, mAudio.currentTime - 5); updatePositionState(mAudio); updateMediaSessionPositionState(mAudio); };
-            pCont.querySelector('#btn-forward-5').onclick = () => { if(mAudio.duration) mAudio.currentTime = Math.min(mAudio.duration, mAudio.currentTime + 5); updatePositionState(mAudio); updateMediaSessionPositionState(mAudio); };
-            pCont.querySelector('#btn-forward-10').onclick = () => { if(mAudio.duration) mAudio.currentTime = Math.min(mAudio.duration, mAudio.currentTime + 10); updatePositionState(mAudio); updateMediaSessionPositionState(mAudio); };
+            pCont.querySelector('#btn-back-10').onclick = () => { seekBy(mAudio, -10); updatePositionState(mAudio); updateMediaSessionPositionState(mAudio); };
+            pCont.querySelector('#btn-back-5').onclick = () => { seekBy(mAudio, -5); updatePositionState(mAudio); updateMediaSessionPositionState(mAudio); };
+            pCont.querySelector('#btn-forward-5').onclick = () => { seekBy(mAudio, 5); updatePositionState(mAudio); updateMediaSessionPositionState(mAudio); };
+            pCont.querySelector('#btn-forward-10').onclick = () => { seekBy(mAudio, 10); updatePositionState(mAudio); updateMediaSessionPositionState(mAudio); };
             
             const startSeekModal = () => { mIsSeeking = true; };
             const finishSeekModal = (e) => {
-                if (mIsSeeking && mAudio.duration) {
-                    mAudio.currentTime = (e.target.value / 100) * mAudio.duration;
+                try {
+                    if (mIsSeeking) safeSeek(mAudio, (e.target.value / 100) * (mAudio.duration || 0));
+                } finally {
                     mIsSeeking = false;
                     updatePositionState(mAudio);
                     updateMediaSessionPositionState(mAudio);
@@ -5517,7 +5726,7 @@
             infoCont.className = 'info-list';
             const infos = [
                 { l: '楽曲ID', v: music.id },
-                { l: 'タイトル', v: `${music.title} <br><small style="color:var(--text-sub)">(${music.pronunciation || '-'})</small>` },
+                { l: 'タイトル', v: `${escapeHTML(music.title)} <br><small style="color:var(--text-sub)">(${escapeHTML(music.pronunciation || '-')})</small>`, html: true },
                 { l: 'ユニットタグ', v: getTagName(music.id) },
                 { l: '種別', v: music.isNewlyWrittenMusic ? '書き下ろし' : 'カバー' },
                 { l: '作詞', v: music.lyricist || '-' },
@@ -5528,7 +5737,7 @@
             infos.forEach(i => {
                 const row = document.createElement('div');
                 row.className = 'info-row';
-                row.innerHTML = `<div class="info-label">${i.l}</div><div class="info-value">${i.v}</div>`;
+                row.innerHTML = `<div class="info-label">${escapeHTML(i.l)}</div><div class="info-value">${i.html ? i.v : escapeHTML(i.v)}</div>`;
                 infoCont.appendChild(row);
             });
             body.appendChild(infoCont);
@@ -5538,7 +5747,7 @@
                 const lRow = document.createElement('div');
                 lRow.className = 'info-row';
                 lRow.innerHTML = `<div class="info-label">ビデオ</div>
-                                  <div class="info-value"><a href="${origLink}" target="_blank" class="link-btn" id="orig-video-link"><span class="material-icons-round">open_in_new</span>YouTube</a></div>`;
+                                  <div class="info-value"><a href="${escapeHTML(origLink)}" target="_blank" rel="noopener" class="link-btn" id="orig-video-link"><span class="material-icons-round">open_in_new</span>YouTube</a></div>`;
                 body.appendChild(lRow);
                 setTimeout(() => {
                     const lNode = document.getElementById('orig-video-link');
@@ -5565,13 +5774,29 @@
             tableCont.innerHTML = tableHTML;
             body.appendChild(tableCont);
 
-            document.getElementById('detail-modal').classList.add('show');
-            
+            const detailModalEl = document.getElementById('detail-modal');
+            const detailWasOpen = detailModalEl.classList.contains('show');
+            detailModalEl.classList.add('show');
+            if (!detailWasOpen) lockBodyScroll();
+            // Close the side menu if it is open: its z-index sits above the
+            // modal overlay, so the modal would otherwise open underneath it.
+            const sideMenuEl = document.getElementById('side-menu');
+            if (sideMenuEl && sideMenuEl.classList.contains('show')) {
+                sideMenuEl.classList.remove('show');
+                sideMenuEl.setAttribute('aria-hidden', 'true');
+                document.getElementById('side-menu-overlay')?.classList.remove('show');
+                const menuBtn = document.getElementById('menu-toggle-btn');
+                if (menuBtn) { menuBtn.setAttribute('aria-expanded', 'false'); menuBtn.setAttribute('aria-label', 'メニューを開く'); }
+                const menuIcon = document.getElementById('menu-toggle-icon');
+                if (menuIcon) menuIcon.textContent = 'menu';
+                releaseBodyScroll();
+            }
+
             mAudio.pause();
             mIsSeeking = false;
-            try { mAudio.currentTime = 0; } catch (e) {}
-            
-            const targetVocal = mVocals.length > 0 ? mVocals[0] : null;
+            safeSeek(mAudio, 0);
+
+            const targetVocal = getDefaultVocal(music, mVocals);
             if (targetVocal) {
                 loadModalAudio(music, targetVocal, false);
             } else {
@@ -5579,13 +5804,32 @@
             }
         }
 
-        document.getElementById('btn-close-modal').addEventListener('click', () => {
-            document.getElementById('detail-modal').classList.remove('show');
+        function closeDetailModal() {
+            const modal = document.getElementById('detail-modal');
+            if (!modal || !modal.classList.contains('show')) return;
+            modal.classList.remove('show');
+            releaseBodyScroll();
             mAudio.pause();
             mIsSeeking = false;
-            try { mAudio.currentTime = 0; } catch (e) {}
+            safeSeek(mAudio, 0);
             syncModalUI();
-        });
+        }
+
+        document.getElementById('btn-close-modal').addEventListener('click', closeDetailModal);
+
+        // 4. Toggle .playing by class only, using the data attributes set in
+        // createCard. Rebuilding both lists here on every track change was the
+        // main cause of scroll-position loss and wasted rendering.
+        function syncPlayingCardClasses() {
+            const currentKey = getCurrentPlayerTrackKey();
+            const isCurrentPlayingPlaylist = activePlaylistId === playingPlaylistId;
+            document.querySelectorAll('#music-list .music-item').forEach(el => {
+                el.classList.toggle('playing', !!pCurrentMusic && el.dataset.musicId != null && String(pCurrentMusic.id) === String(el.dataset.musicId));
+            });
+            document.querySelectorAll('#player-music-list .music-item').forEach(el => {
+                el.classList.toggle('playing', !!(isCurrentPlayingPlaylist && currentKey && el.dataset.trackKey === currentKey));
+            });
+        }
 
         function updatePlayerPageInfo() {
             const pJacket = document.getElementById('p-jacket');
@@ -5595,7 +5839,7 @@
             const hasPlayerSelection = !!pCurrentMusic && activePlaylistId === playingPlaylistId;
 
             if (!hasPlayerSelection) {
-                if (pJacket) pJacket.src = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
+                if (pJacket) { setImgSrc(pJacket, TRANSPARENT_GIF); pJacket.alt = ''; }
                 if (pTitle) {
                     pTitle.textContent = '選択されていません';
                     pTitle.title = '';
@@ -5606,7 +5850,7 @@
                     pVocalInfo.innerHTML = '';
                 }
             } else {
-                pJacket.src = getJacketUrl(pCurrentMusic.id);
+                if (pJacket) { setImgSrc(pJacket, getJacketUrl(pCurrentMusic.id)); pJacket.alt = pCurrentMusic.title; }
                 pTitle.textContent = pCurrentMusic.title;
                 pTitle.title = pCurrentMusic.title;
 
@@ -5630,6 +5874,7 @@
 
                             const cImg = document.createElement('img');
                             cImg.src = `${ASSET_BASE}/character/character_sd_l/chr_sp_${c.characterId}.webp`;
+                            cImg.alt = gc ? `${gc.firstName || ''}${gc.givenName || ''}` : '';
                             cImg.onerror = function() {
                                 if (!this.dataset.retried) {
                                     this.dataset.retried = 'true';
@@ -5680,17 +5925,25 @@
                 const mJacket = document.getElementById('mini-jacket');
                 const mTitle = document.getElementById('mini-title');
                 const mVocal = document.getElementById('mini-vocal');
-                if (mJacket) mJacket.src = getJacketUrl(pCurrentMusic.id);
-                if (mTitle) mTitle.innerHTML = `<span class="scroll-text">${pCurrentMusic.title}</span>`;
-                if (mVocal) mVocal.innerHTML = `<span class="scroll-text">${finalVocalName}</span>`;
+                if (mJacket) { setImgSrc(mJacket, getJacketUrl(pCurrentMusic.id)); mJacket.alt = pCurrentMusic.title; }
+                if (mTitle) {
+                    mTitle.textContent = '';
+                    const st = document.createElement('span');
+                    st.className = 'scroll-text';
+                    st.textContent = pCurrentMusic.title;
+                    mTitle.appendChild(st);
+                }
+                if (mVocal) {
+                    mVocal.textContent = '';
+                    const sv = document.createElement('span');
+                    sv.className = 'scroll-text';
+                    sv.textContent = finalVocalName;
+                    mVocal.appendChild(sv);
+                }
             }
 
             updateMiniPlayerVisibility();
-
-            const listVisible = document.getElementById('list-view-container')?.style.display !== 'none';
-            const playerVisible = document.getElementById('player-view-container')?.style.display !== 'none';
-            if (listVisible) renderList();
-            if (playerVisible && document.getElementById('playlist-active-view')?.style.display !== 'none') renderPlayerList();
+            syncPlayingCardClasses();
         }
 
         function clearPlayerAudioPrefetch() {
@@ -5714,9 +5967,13 @@
             pNextAudioPrefetchTimer = setTimeout(() => {
                 pNextAudioPrefetchTimer = null;
                 if (document.visibilityState !== 'visible' || pAudio.paused) return;
+                // Cheap checks first: never build the track list for shuffle or
+                // when there is no playing playlist.
+                if (isShuffle) return;
                 const playingPlaylist = getPlayingPlaylist();
+                if (!playingPlaylist) return;
                 const playlistTracks = getPlayingPlaylistTrackList();
-                if (!playingPlaylist || playlistTracks.length < 2 || isShuffle) return;
+                if (playlistTracks.length < 2) return;
                 const currentTrackKey = getCurrentPlayerTrackKey();
                 const currentIndex = playlistTracks.findIndex(entry => entry.trackKey === currentTrackKey);
                 let nextIndex;
@@ -5743,7 +6000,9 @@
 
         function loadPlayerAudio(music, vocal, autoPlay = false, sourcePlaylistId = activePlaylistId, userInitiated = false) {
             const sourcePlaylist = playlists.find(p => p.id === sourcePlaylistId) || getActivePlaylist();
+            if (sourcePlaylist && sourcePlaylist.id !== playingPlaylistId) shuffleHistory.length = 0;
             if (sourcePlaylist) playingPlaylistId = sourcePlaylist.id;
+            pAudioToken++;
             pCurrentMusic = music;
             pCurrentVocal = vocal;
             pAudioRetryCount = 0;
@@ -5762,20 +6021,26 @@
             const currentUrl = pAudio.src ? pAudio.src.split('?')[0] : '';
             const isNewSrc = currentUrl !== baseUrl;
 
-            if (isNewSrc) {
+            if (!baseUrl) {
+                // No audio for this vocal (empty assetbundleName): clear the
+                // player instead of loading a broken URL.
+                try { pAudio.pause(); } catch (e) {}
+                pAudio.removeAttribute('src');
+                try { pAudio.load(); } catch (e) {}
+            } else if (isNewSrc) {
                 pAudio.pause();
                 pAudio.src = baseUrl;
-                try { pAudio.currentTime = 0; } catch (e) {}
+                safeSeek(pAudio, 0);
                 pAudio.load();
             } else if (pAudio.ended) {
-                pAudio.currentTime = skipSilence ? 8 : 0;
+                safeSeek(pAudio, skipSilenceStart(pAudio));
             }
 
             setupMediaSession(music, vocal, pAudio, true);
-            updatePlayerPageInfo(); 
+            updatePlayerPageInfo();
             syncPlayerUI();
 
-            if (autoPlay) {
+            if (autoPlay && baseUrl) {
                 startPlayerPlay(userInitiated);
             }
         }
@@ -5783,6 +6048,9 @@
         function startPlayerPlay(userInitiated = false) {
             initializePlayerSpeechController();
             userInitiated = userInitiated || isPlayerUserGestureActive();
+            // Stale loadedmetadata/canplay handlers from a previous track check
+            // this token and do nothing once a newer track has been loaded.
+            const token = pAudioToken;
 
             // 再生ボタン等の同期ユーザー操作から呼ばれた場合は、playイベントを待たずに
             // Speech Synthesis を初期化する。これがiOS/iPadOS Safari対策の核心。
@@ -5801,29 +6069,34 @@
 
             const resetPositionIfNeeded = () => {
                 if (pAudio.ended || (pAudio.duration && pAudio.currentTime >= pAudio.duration - 0.5)) {
-                    pAudio.currentTime = skipSilence ? 8 : 0;
+                    safeSeek(pAudio, skipSilenceStart(pAudio));
                 } else if (skipSilence && pAudio.currentTime < 0.5) {
-                    pAudio.currentTime = 8;
+                    safeSeek(pAudio, skipSilenceStart(pAudio));
                 }
             };
 
             const doPlay = () => {
+                if (token !== pAudioToken) return;
                 pAudio.preload = 'auto';
                 resetPositionIfNeeded();
                 const playPromise = pAudio.play();
                 if (playPromise !== undefined) {
                     playPromise.then(() => {
+                        if (token !== pAudioToken) return;
                         pAudioRetryCount = 0;
                         scheduleNextTrackAudioPrefetch();
                     }).catch(e => {
+                        if (token !== pAudioToken) return;
                         if (e.name !== 'NotAllowedError' && pAudioRetryCount < 2 && pCurrentVocal) {
                             pAudioRetryCount++;
                             const baseUrl = getAudioBaseUrl(pCurrentVocal);
+                            if (!baseUrl) { syncPlayerUI(); return; }
                             const savedTime = isFinite(pAudio.currentTime) ? pAudio.currentTime : 0;
                             pAudio.src = `${baseUrl}?t=${Date.now()}`;
                             pAudio.load();
                             pAudio.addEventListener('canplay', () => {
-                                if (savedTime > 0) pAudio.currentTime = savedTime;
+                                if (token !== pAudioToken) return;
+                                if (savedTime > 0) safeSeek(pAudio, savedTime);
                                 const retryPromise = pAudio.play();
                                 if (retryPromise !== undefined) retryPromise.catch(()=>syncPlayerUI());
                             }, { once: true });
@@ -5838,7 +6111,7 @@
                 doPlay();
             } else {
                 pAudio.load();
-                pAudio.addEventListener('loadedmetadata', doPlay, { once: true });
+                pAudio.addEventListener('loadedmetadata', () => { if (token === pAudioToken) doPlay(); }, { once: true });
             }
         }
 
@@ -5854,13 +6127,13 @@
             const playbackRepeatMode = repeatMode;
 
             if (!playingPlaylist || playlistTracks.length === 0) {
-                try { pAudio.currentTime = skipSilence ? 8 : 0; } catch (e) {}
+                safeSeek(pAudio, skipSilenceStart(pAudio));
                 syncPlayerUI();
                 return;
             }
 
             if (isAuto && playbackRepeatMode === 'one') {
-                try { pAudio.currentTime = skipSilence ? 8 : 0; } catch (e) {}
+                safeSeek(pAudio, skipSilenceStart(pAudio));
                 startPlayerPlay();
                 return;
             }
@@ -5870,6 +6143,10 @@
             let nextIndex = 0;
 
             if (playbackShuffle) {
+                if (currentTrackKey) {
+                    if (shuffleHistory[shuffleHistory.length - 1] !== currentTrackKey) shuffleHistory.push(currentTrackKey);
+                    while (shuffleHistory.length > 50) shuffleHistory.shift();
+                }
                 nextIndex = Math.floor(Math.random() * playlistTracks.length);
                 if (nextIndex === currentIndex && playlistTracks.length > 1) {
                     nextIndex = (nextIndex + 1) % playlistTracks.length;
@@ -5882,7 +6159,7 @@
                             nextIndex = 0;
                         } else {
                             pAudio.pause();
-                            try { pAudio.currentTime = skipSilence ? 8 : 0; } catch (e) {}
+                            safeSeek(pAudio, skipSilenceStart(pAudio));
                             syncPlayerUI();
                             return;
                         }
@@ -5901,15 +6178,22 @@
             const playbackShuffle = isShuffle;
             if (!playingPlaylist || playlistTracks.length === 0) return;
             if (pAudio.currentTime > 3) {
-                pAudio.currentTime = skipSilence ? 8 : 0;
+                safeSeek(pAudio, skipSilenceStart(pAudio));
                 return;
             }
-            
+
             const currentTrackKey = getCurrentPlayerTrackKey();
             const currentIndex = playlistTracks.findIndex(entry => entry.trackKey === currentTrackKey);
             let prevIndex = 0;
 
             if (playbackShuffle) {
+                // Return to the actually-previous track from shuffle history.
+                const prevKey = shuffleHistory.pop();
+                const historyEntry = prevKey ? playlistTracks.find(entry => entry.trackKey === prevKey) : null;
+                if (historyEntry) {
+                    loadPlayerAudio(historyEntry.music, historyEntry.vocal, true, playingPlaylist.id, false);
+                    return;
+                }
                 prevIndex = Math.floor(Math.random() * playlistTracks.length);
             } else {
                 if (currentIndex !== -1) {
@@ -5923,25 +6207,30 @@
         }
 
         function loadModalAudio(music, vocal, autoPlay = false) {
+            mAudioToken++;
             mCurrentMusic = music;
             mCurrentVocal = vocal;
-            mAudioRetryCount = 0; 
+            mAudioRetryCount = 0;
             const baseUrl = getAudioBaseUrl(vocal);
-            
+
             const currentUrl = mAudio.src ? mAudio.src.split('?')[0] : '';
             const isNewSrc = currentUrl !== baseUrl;
-            
-            if (isNewSrc) {
+
+            if (!baseUrl) {
+                try { mAudio.pause(); } catch (e) {}
+                mAudio.removeAttribute('src');
+                try { mAudio.load(); } catch (e) {}
+            } else if (isNewSrc) {
                 mAudio.pause();
                 mAudio.src = baseUrl;
-                try { mAudio.currentTime = 0; } catch (e) {}
+                safeSeek(mAudio, 0);
                 mAudio.load();
             } else if (mAudio.ended) {
-                mAudio.currentTime = skipSilence ? 8 : 0;
+                safeSeek(mAudio, skipSilenceStart(mAudio));
             }
 
             setupMediaSession(music, vocal, mAudio, false);
-            
+
             const mVSel = document.getElementById('modal-vocal-selector');
             if (mVSel) {
                 createVocalSelectorDOM(mVSel, music, vocalMap.get(music.id) || [], true);
@@ -5949,13 +6238,14 @@
 
             syncModalUI();
 
-            if (autoPlay) {
+            if (autoPlay && baseUrl) {
                 startModalPlay();
             }
         }
 
         function startModalPlay() {
             clearPlayerAudioPrefetch();
+            const token = mAudioToken;
             if (!pAudio.paused) {
                 pAudio.pause();
                 syncPlayerUI();
@@ -5963,27 +6253,32 @@
 
             const resetPositionIfNeeded = () => {
                 if (mAudio.ended || (mAudio.duration && mAudio.currentTime >= mAudio.duration - 0.5)) {
-                    mAudio.currentTime = skipSilence ? 8 : 0;
+                    safeSeek(mAudio, skipSilenceStart(mAudio));
                 } else if (skipSilence && mAudio.currentTime < 0.5) {
-                    mAudio.currentTime = 8;
+                    safeSeek(mAudio, skipSilenceStart(mAudio));
                 }
             };
 
             const doPlay = () => {
+                if (token !== mAudioToken) return;
                 resetPositionIfNeeded();
                 const playPromise = mAudio.play();
                 if (playPromise !== undefined) {
                     playPromise.then(() => {
+                        if (token !== mAudioToken) return;
                         mAudioRetryCount = 0;
                     }).catch(e => {
+                        if (token !== mAudioToken) return;
                         if (e.name !== 'NotAllowedError' && mAudioRetryCount < 2 && mCurrentVocal) {
                             mAudioRetryCount++;
                             const baseUrl = getAudioBaseUrl(mCurrentVocal);
+                            if (!baseUrl) { syncModalUI(); return; }
                             const savedTime = isFinite(mAudio.currentTime) ? mAudio.currentTime : 0;
                             mAudio.src = `${baseUrl}?t=${Date.now()}`;
                             mAudio.load();
                             mAudio.addEventListener('canplay', () => {
-                                if (savedTime > 0) mAudio.currentTime = savedTime;
+                                if (token !== mAudioToken) return;
+                                if (savedTime > 0) safeSeek(mAudio, savedTime);
                                 const retryPromise = mAudio.play();
                                 if (retryPromise !== undefined) retryPromise.catch(()=>syncModalUI());
                             }, { once: true });
@@ -5998,7 +6293,7 @@
                 doPlay();
             } else {
                 mAudio.load();
-                mAudio.addEventListener('loadedmetadata', doPlay, { once: true });
+                mAudio.addEventListener('loadedmetadata', () => { if (token === mAudioToken) doPlay(); }, { once: true });
             }
         }
 
@@ -6019,11 +6314,19 @@
             }
         }
         
+        // 12. Stable player elements, looked up once. Modal elements are
+        // recreated on every openDetail and are deliberately not cached here.
+        const uiRefs = {};
+        function uiRef(id) {
+            if (!(id in uiRefs)) uiRefs[id] = document.getElementById(id);
+            return uiRefs[id];
+        }
+
         function syncPlayerUI() {
             const isP = !pAudio.paused;
-            const pIcon = document.getElementById('p-play-icon');
-            const mIcon = document.getElementById('mini-play-icon');
-            const miniPlayer = document.getElementById('mini-player');
+            const pIcon = uiRef('p-play-icon');
+            const mIcon = uiRef('mini-play-icon');
+            const miniPlayer = uiRef('mini-player');
             if(pIcon) pIcon.textContent = isP ? 'pause' : 'play_arrow';
             if(mIcon) mIcon.textContent = isP ? 'pause' : 'play_arrow';
             if (miniPlayer) miniPlayer.classList.toggle('mini-playing', isP);
@@ -6046,15 +6349,15 @@
 
             if (isPlayer) {
                 if (!pIsSeeking) {
-                    const sb = document.getElementById('p-seek-bar');
+                    const sb = uiRef('p-seek-bar');
                     if (sb && duration > 0) sb.value = (current / duration) * 100;
-                    const tc = document.getElementById('p-time-current');
+                    const tc = uiRef('p-time-current');
                     if (tc) tc.textContent = formatTime(current);
                 }
-                const td = document.getElementById('p-time-duration');
+                const td = uiRef('p-time-duration');
                 if (td) td.textContent = formatTime(duration);
 
-                const miniProg = document.getElementById('mini-progress');
+                const miniProg = uiRef('mini-progress');
                 if (miniProg && duration > 0) miniProg.style.transform = `scaleX(${current / duration})`;
             } else {
                 if (!mIsSeeking) {
@@ -6087,6 +6390,52 @@
         }
 
 
+        // 5. Audio load error: retry once with a cache-buster, then (player) move
+        // on to the next track instead of sitting silent on a dead track.
+        function handlePlayerAudioError() {
+            syncPlayerUI();
+            if (!pCurrentMusic || !pCurrentVocal) return;
+            if (pAudioRetryCount < 1) {
+                pAudioRetryCount++;
+                const baseUrl = getAudioBaseUrl(pCurrentVocal);
+                if (!baseUrl) return;
+                try {
+                    pAudio.src = `${baseUrl}?t=${Date.now()}`;
+                    pAudio.load();
+                    const retryPromise = pAudio.play();
+                    if (retryPromise !== undefined) retryPromise.catch(() => syncPlayerUI());
+                } catch (e) {}
+                return;
+            }
+            const tracks = getPlayingPlaylistTrackList();
+            if (tracks.length <= 1) {
+                alert('音声の読み込みに失敗しました。');
+                return;
+            }
+            alert('音声の読み込みに失敗したため、次の曲へ進みます。');
+            // playNext(false): advance without the repeat-one restart, which
+            // would just reload the same broken track.
+            playNext(false);
+        }
+
+        function handleModalAudioError() {
+            syncModalUI();
+            if (!mCurrentMusic || !mCurrentVocal) return;
+            if (mAudioRetryCount < 1) {
+                mAudioRetryCount++;
+                const baseUrl = getAudioBaseUrl(mCurrentVocal);
+                if (!baseUrl) return;
+                try {
+                    mAudio.src = `${baseUrl}?t=${Date.now()}`;
+                    mAudio.load();
+                    const retryPromise = mAudio.play();
+                    if (retryPromise !== undefined) retryPromise.catch(() => syncModalUI());
+                } catch (e) {}
+                return;
+            }
+            alert('音声の読み込みに失敗しました。');
+        }
+
         function setupAudioListeners() {
             pAudio.addEventListener('play', () => { syncPlayerUI(); scheduleSpeechForCurrentTrack(); scheduleNextTrackAudioPrefetch(); });
             pAudio.addEventListener('pause', syncPlayerUI);
@@ -6100,7 +6449,13 @@
                         // 発話完了/失敗後に次曲へ進むため、曲終了イベントだけでは次曲へ進めない。
                         pSpeechTrackEndedWaiting = true;
                         if (pSpeechAnnouncePending && !pSpeechAnnouncedForCurrentTrack) {
-                            speakPlayerMusicInfo();
+                            if (!speakPlayerMusicInfo()) {
+                                // Speech could not start (no voice / nothing to
+                                // say): do not strand playback on the finished
+                                // track; advance instead.
+                                pSpeechTrackEndedWaiting = false;
+                                playNext(true);
+                            }
                         }
                         return;
                     }
@@ -6110,13 +6465,14 @@
             });
             pAudio.addEventListener('timeupdate', () => handleThrottledPositionUpdate(pAudio));
             pAudio.addEventListener('loadedmetadata', () => { updatePositionState(pAudio); if (!pAudio.paused) scheduleSpeechForCurrentTrack(); });
-            pAudio.addEventListener('error', syncPlayerUI);
+            pAudio.addEventListener('error', handlePlayerAudioError);
 
             const pSeekBar = document.getElementById('p-seek-bar');
             const startSeekP = () => { pIsSeeking = true; };
             const finishSeekP = (e) => {
-                if (pIsSeeking && pAudio.duration) {
-                    pAudio.currentTime = (e.target.value / 100) * pAudio.duration;
+                try {
+                    if (pIsSeeking) safeSeek(pAudio, (e.target.value / 100) * (pAudio.duration || 0));
+                } finally {
                     pIsSeeking = false;
                     updatePositionState(pAudio);
                     updateMediaSessionPositionState(pAudio);
@@ -6141,7 +6497,7 @@
             });
             mAudio.addEventListener('timeupdate', () => handleThrottledPositionUpdate(mAudio));
             mAudio.addEventListener('loadedmetadata', () => updatePositionState(mAudio));
-            mAudio.addEventListener('error', syncModalUI);
+            mAudio.addEventListener('error', handleModalAudioError);
         }
 
         function setupMediaSession(music, vocal, audioEl, isMainPlayer) {
@@ -6157,21 +6513,19 @@
                     artist: vocalName,
                     album: 'Sekai Music DB',
                     artwork: [
-                        { src: getJacketUrl(music.id), sizes: '512x512', type: 'image/png' }
+                        { src: getJacketUrl(music.id), sizes: '512x512', type: 'image/webp' }
                     ]
                 });
 
                 if (isMainPlayer) {
                     navigator.mediaSession.setActionHandler('seekbackward', () => {
-                        audioEl.currentTime = Math.max(0, audioEl.currentTime - 10);
+                        seekBy(audioEl, -10);
                         updatePositionState(audioEl);
                         updateMediaSessionPositionState(audioEl);
                     });
-                    
+
                     navigator.mediaSession.setActionHandler('seekforward', () => {
-                        if (audioEl.duration) {
-                            audioEl.currentTime = Math.min(audioEl.duration, audioEl.currentTime + 10);
-                        }
+                        seekBy(audioEl, 10);
                         updatePositionState(audioEl);
                         updateMediaSessionPositionState(audioEl);
                     });
