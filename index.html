@@ -1879,7 +1879,7 @@
         }
 
     </style>
-    <link rel="stylesheet" href="./css/redesign.css?v=14">
+    <link rel="stylesheet" href="./css/redesign.css?v=15">
 </head>
 <body>
 
@@ -2455,10 +2455,10 @@
 
     <div id="app-toast" class="app-toast" role="status" aria-live="polite"></div>
 
-    <script src="./js/app-core.js?v=14"></script>
-    <script src="./js/playback-engine.js?v=14"></script>
-    <script src="./js/lyrics.js?v=14"></script>
-    <script src="./js/recommendations.js?v=14"></script>
+    <script src="./js/app-core.js?v=15"></script>
+    <script src="./js/playback-engine.js?v=15"></script>
+    <script src="./js/lyrics.js?v=15"></script>
+    <script src="./js/recommendations.js?v=15"></script>
     <script>
         const DB_BASE = 'https://sekai-world.github.io/sekai-master-db-diff';
         const ASSET_BASE = 'https://storage.sekai.best/sekai-jp-assets';
@@ -3381,6 +3381,13 @@
                     meta.appendChild(playingBadge);
                 }
                 text.append(title, meta);
+                main.classList.add('playlist-card-open');
+                main.title = `「${playlist.name}」を開く`;
+                main.addEventListener('click', () => {
+                    activePlaylistId = playlist.id;
+                    showActivePlaylistView();
+                    window.scrollTo({ top: 0, behavior: 'auto' });
+                });
                 const chevron = document.createElement('span');
                 chevron.className = 'playlist-card-chevron material-icons-round';
                 chevron.textContent = 'chevron_right';
@@ -3413,7 +3420,7 @@
                     shareBtn.addEventListener('click', () => openPlaylistShareModal('export', playlist.id));
                     const deleteBtn = document.createElement('button');
                     deleteBtn.type = 'button';
-                    deleteBtn.className = 'secondary-btn';
+                    deleteBtn.className = 'secondary-btn danger-btn';
                     deleteBtn.innerHTML = '<span class="material-icons-round">delete</span>削除';
                     deleteBtn.addEventListener('click', () => deletePlaylist(playlist.id));
                     actions.append(editBtn, shareBtn, deleteBtn);
@@ -3428,6 +3435,13 @@
                 empty.textContent = '再生リストがありません。';
                 fragment.appendChild(empty);
             }
+            const newCard = document.createElement('button');
+            newCard.type = 'button';
+            newCard.className = 'playlist-new-card';
+            newCard.innerHTML = '<span class="playlist-new-plus" aria-hidden="true">+</span>' +
+                '<span>新しい再生リストを作成</span>';
+            newCard.addEventListener('click', () => openPlaylistPicker('create'));
+            fragment.appendChild(newCard);
             grid.appendChild(fragment);
         }
 
@@ -3453,6 +3467,7 @@
                 currentVocal = null;
             }
             if (wasActive) activePlaylistId = DEFAULT_PLAYLIST_ID;
+            showToast(`「${playlist.name}」を削除しました。`);
             if (wasActiveView) { showPlaylistSelectionView(); return; }
             renderPlaylistSelection();
         }
@@ -3504,6 +3519,7 @@
             if (!row) return;
             const selectedVocalCount = mVocals.reduce((count, v) =>
                 count + (playlistPickerSelectedIds.has(makePlaylistTrackKey(m.id, v)) ? 1 : 0), 0);
+            row.classList.toggle('has-selection', selectedVocalCount > 0);
             const songSelection = row.querySelector('[data-role="song-selection"]');
             if (songSelection) {
                 songSelection.checked = mVocals.length > 0 && selectedVocalCount === mVocals.length;
@@ -3687,6 +3703,7 @@
                 savePlaylists();
                 closePlaylistPicker();
                 renderPlaylistSelection();
+                showToast(`「${name}」を作成しました。`);
                 return;
             }
 
@@ -3700,6 +3717,7 @@
             target.songIds = songIds;
             savePlaylists();
             closePlaylistPicker();
+            showToast(`「${target.name}」を保存しました。`);
             if (playlistPickerReturnView === 'active' && activePlaylistId === target.id) {
                 // The playing queue is a snapshot: editing this list does not
                 // stop or reorder playback.
@@ -4940,19 +4958,37 @@
             return candidates;
         }
 
-        function showRecommendSlide(index) {
+        let recommendTransitionTimer = null;
+
+        function showRecommendSlide(index, options = {}) {
             const container = uiRef('home-recommend');
             if (!container || recommendItems.length === 0) return;
+            const previousIndex = recommendIndex;
             recommendIndex = ((index % recommendItems.length) + recommendItems.length) %
                 recommendItems.length;
+            const direction = options.direction ||
+                (recommendIndex >= previousIndex ? 1 : -1);
             const item = recommendItems[recommendIndex];
             const music = item.music;
             const vocalName = getVocalDisplayName(item.vocal);
             const credits = [music.lyricist, music.composer, music.arranger]
                 .filter(Boolean).join(' / ');
-            container.innerHTML = '';
+            // Crossfade instead of swapping abruptly: the outgoing card
+            // stays stacked under the incoming one (same grid cell) and
+            // fades/slides out with opacity/transform only, so the jacket,
+            // its blurred backdrop and the text change smoothly without
+            // repainting large areas. Reduced-motion users get an instant
+            // swap, as before.
+            const reducedMotion = typeof window.matchMedia === 'function' &&
+                window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            const outgoing = (!reducedMotion && !options.instant)
+                ? container.querySelector('.recommend-card:not(.recommend-leaving)')
+                : null;
+            if (!outgoing) container.innerHTML = '';
             const card = document.createElement('div');
-            card.className = 'home-card recommend-card';
+            card.className = 'home-card recommend-card' +
+                (outgoing ? ' recommend-entering' : '');
+            card.dataset.direction = String(direction);
             const slide = document.createElement('div');
             slide.className = 'recommend-slide';
             slide.innerHTML = `
@@ -4985,7 +5021,13 @@
                     dot.type = 'button';
                     dot.className = `recommend-dot${i === recommendIndex ? ' active' : ''}`;
                     dot.setAttribute('aria-label', `おすすめ${i + 1}曲目: ${entry.music.title}`);
-                    dot.addEventListener('click', () => showRecommendSlide(i));
+                    if (i === recommendIndex) dot.setAttribute('aria-current', 'true');
+                    dot.addEventListener('click', () => {
+                        if (i !== recommendIndex) {
+                            showRecommendSlide(i, { direction: i > recommendIndex ? 1 : -1 });
+                            startRecommendCarousel();
+                        }
+                    });
                     dots.appendChild(dot);
                 });
                 const nav = document.createElement('div');
@@ -4995,13 +5037,19 @@
                 prev.className = 'icon-btn';
                 prev.setAttribute('aria-label', '前のおすすめ');
                 prev.innerHTML = '<span class="material-icons-round">chevron_left</span>';
-                prev.addEventListener('click', () => showRecommendSlide(recommendIndex - 1));
+                prev.addEventListener('click', () => {
+                    showRecommendSlide(recommendIndex - 1, { direction: -1 });
+                    startRecommendCarousel();
+                });
                 const next = document.createElement('button');
                 next.type = 'button';
                 next.className = 'icon-btn';
                 next.setAttribute('aria-label', '次のおすすめ');
                 next.innerHTML = '<span class="material-icons-round">chevron_right</span>';
-                next.addEventListener('click', () => showRecommendSlide(recommendIndex + 1));
+                next.addEventListener('click', () => {
+                    showRecommendSlide(recommendIndex + 1, { direction: 1 });
+                    startRecommendCarousel();
+                });
                 nav.append(prev, next);
                 controls.append(dots, nav);
                 card.appendChild(controls);
@@ -5012,10 +5060,42 @@
             card.addEventListener('mouseenter', pauseCarousel);
             card.addEventListener('mouseleave', resumeCarousel);
             card.addEventListener('focusin', pauseCarousel);
-            card.addEventListener('focusout', resumeCarousel);
+            card.addEventListener('focusout', (e) => {
+                if (!card.contains(e.relatedTarget)) resumeCarousel();
+            });
+            card.addEventListener('pointerdown', pauseCarousel);
+            card.addEventListener('pointerup', resumeCarousel);
+            card.addEventListener('pointercancel', resumeCarousel);
             card.addEventListener('touchstart', pauseCarousel, { passive: true });
             card.addEventListener('touchend', resumeCarousel, { passive: true });
-            container.appendChild(card);
+            if (outgoing) {
+                outgoing.classList.add('recommend-leaving');
+                outgoing.dataset.direction = String(direction);
+                outgoing.setAttribute('aria-hidden', 'true');
+                if ('inert' in outgoing) outgoing.inert = true;
+                container.appendChild(card);
+                if (recommendTransitionTimer !== null) {
+                    clearTimeout(recommendTransitionTimer);
+                }
+                recommendTransitionTimer = setTimeout(() => {
+                    recommendTransitionTimer = null;
+                    container.querySelectorAll('.recommend-leaving')
+                        .forEach((el) => el.remove());
+                    card.classList.remove('recommend-entering');
+                }, 700);
+            } else {
+                container.appendChild(card);
+            }
+            // Warm the next jacket so the following crossfade never waits
+            // on the network (same URL the slide will use, low priority).
+            if (recommendItems.length > 1 && typeof Image === 'function') {
+                const nextItem = recommendItems[
+                    (recommendIndex + 1) % recommendItems.length];
+                const preload = new Image();
+                preload.fetchPriority = 'low';
+                preload.decoding = 'async';
+                preload.src = getJacketUrl(nextItem.music.id);
+            }
         }
 
         function renderHomeRecommend() {
@@ -5039,7 +5119,7 @@
                 stopRecommendCarousel();
                 return;
             }
-            showRecommendSlide(0);
+            showRecommendSlide(0, { instant: true });
             startRecommendCarousel();
         }
 
@@ -5315,7 +5395,15 @@
 
             let sideMenuScrollLocked = false;
             const closeSideMenu = () => {
-                if (sideMenu) setOverlayOpen(sideMenu, false);
+                // The side menu is the persistent sidebar / bottom tab bar
+                // in the redesign, not a dismissible overlay: never mark it
+                // inert or aria-hidden, or navigation stops responding
+                // (openDetail and Escape both route through here).
+                if (sideMenu) {
+                    sideMenu.classList.remove('show');
+                    sideMenu.removeAttribute('inert');
+                    sideMenu.removeAttribute('aria-hidden');
+                }
                 if (sideMenuOverlay) sideMenuOverlay.classList.remove('show');
                 if (menuToggleBtn) {
                     menuToggleBtn.setAttribute('aria-expanded', 'false');
@@ -5360,6 +5448,10 @@
             // visibility can survive a transition (the old Escape-from-
             // settings path left the list controls hidden).
             const showView = (view, options = {}) => {
+                if (sideMenu) {
+                    sideMenu.removeAttribute('inert');
+                    sideMenu.removeAttribute('aria-hidden');
+                }
                 Object.entries(views).forEach(([key, el]) => {
                     el.style.display = key === view ? 'block' : 'none';
                 });
@@ -6097,7 +6189,13 @@
             const followLabel = document.createElement('span');
             followLabel.textContent = '現在行へ';
             followBtn.append(followIcon, followLabel);
-            header.append(title, followBtn);
+            const titleWrap = document.createElement('div');
+            titleWrap.className = 'lyrics-title-wrap';
+            const sub = document.createElement('span');
+            sub.className = 'lyrics-sub';
+            sub.textContent = '行をタップでシーク';
+            titleWrap.append(title, sub);
+            header.append(titleWrap, followBtn);
 
             const legendEl = document.createElement('div');
             legendEl.className = 'lyrics-legend';

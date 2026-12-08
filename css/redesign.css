@@ -1649,3 +1649,566 @@ body::before {
     .entrance-card .material-icons-round { font-size: 21px; }
     .entrance-label { font-size: 13px; }
 }
+
+/* ------------------------------------------------ playlist / library /
+   recommend / lyrics polish (mock alignment, round 2) */
+
+/* Blurred backdrops must never poke square corners past the card radius:
+   clip every blurred-backdrop host to its own rounded rect. */
+.recommend-card,
+.continue-card,
+.player-main,
+.home-hero,
+.detail-jacket-container,
+.mini-player {
+    overflow: hidden;
+}
+.recommend-card,
+.continue-card {
+    border-radius: 24px;
+    clip-path: inset(0 round 24px);
+}
+.player-main,
+.home-hero {
+    border-radius: 28px;
+    clip-path: inset(0 round 28px);
+}
+.detail-jacket-container {
+    border-radius: 24px;
+    clip-path: inset(0 round 24px);
+}
+.mini-player {
+    clip-path: inset(0 round 22px);
+}
+.jacket-bg,
+.player-jacket-bg {
+    border-radius: inherit;
+}
+
+/* Recommend crossfade: outgoing and incoming cards share one grid cell
+   and fade/slide with opacity/transform only (compositor work, no large
+   repaints), so jacket + blurred backdrop + text change smoothly. */
+#home-recommend {
+    display: grid;
+}
+#home-recommend > .recommend-card,
+#home-recommend > .home-empty {
+    grid-area: 1 / 1;
+    min-width: 0;
+}
+.recommend-card.recommend-entering {
+    z-index: 1;
+    animation: recommendEnter 0.65s cubic-bezier(0.22, 0.7, 0.25, 1) both;
+}
+.recommend-card.recommend-entering[data-direction="-1"] {
+    animation-name: recommendEnterBack;
+}
+.recommend-card.recommend-leaving {
+    z-index: 0;
+    pointer-events: none;
+    animation: recommendLeave 0.65s cubic-bezier(0.22, 0.7, 0.25, 1) both;
+}
+.recommend-card.recommend-leaving[data-direction="-1"] {
+    animation-name: recommendLeaveBack;
+}
+.recommend-entering .recommend-slide,
+.recommend-leaving .recommend-slide {
+    animation: none;
+}
+@keyframes recommendEnter {
+    from { opacity: 0; transform: translate3d(22px, 0, 0) scale(0.995); }
+    to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes recommendEnterBack {
+    from { opacity: 0; transform: translate3d(-22px, 0, 0) scale(0.995); }
+    to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes recommendLeave {
+    from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    to { opacity: 0; transform: translate3d(-16px, 0, 0) scale(0.995); }
+}
+@keyframes recommendLeaveBack {
+    from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+    to { opacity: 0; transform: translate3d(16px, 0, 0) scale(0.995); }
+}
+.recommend-nav .icon-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.22);
+    border-color: rgba(255, 255, 255, 0.4);
+    color: #fff;
+}
+.recommend-actions .primary-btn,
+.recommend-actions .secondary-btn {
+    min-height: 44px;
+    border-radius: 999px;
+    padding: 10px 20px;
+}
+.recommend-actions .secondary-btn {
+    background: rgba(255, 255, 255, 0.22);
+    border-color: rgba(255, 255, 255, 0.45);
+    color: #fff;
+}
+
+/* Library list rows (mock list mode): 56-60px jacket, one-line title,
+   quiet meta line, comfortable tap height. */
+.layout-1 {
+    gap: 8px;
+}
+.layout-1 .music-item {
+    padding: 10px 14px 10px 10px;
+    border-radius: 18px;
+    min-height: 84px;
+    gap: 0;
+}
+.layout-1 .music-item:hover {
+    transform: translateY(-1px);
+}
+.layout-1 .music-art {
+    width: 60px;
+    height: 60px;
+    margin-right: 14px;
+    border-radius: 14px;
+    box-shadow: 0 6px 16px rgba(20, 28, 38, 0.16);
+}
+.layout-1 .music-item .info-container {
+    flex: 1 1 0;
+    min-width: 0;
+    align-items: flex-start;
+    gap: 2px;
+}
+.layout-1 .music-item .title {
+    font-size: 15px;
+    font-weight: 800;
+    line-height: 1.35;
+    letter-spacing: 0.01em;
+    margin-bottom: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: block;
+    min-height: 0;
+}
+.layout-1 .music-item .meta {
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--text-sub);
+}
+.layout-1 .playlist-track-vocal {
+    margin-top: 2px;
+    font-size: 11px;
+    color: #0b7f96;
+}
+.layout-1 .music-item.playing {
+    box-shadow: inset 3px 0 0 var(--accent-color), var(--shadow-md);
+}
+@media (max-width: 560px) {
+    .layout-1 .music-item {
+        padding: 8px 12px 8px 8px;
+        min-height: 76px;
+        border-radius: 16px;
+    }
+    .layout-1 .music-art {
+        width: 56px;
+        height: 56px;
+        margin-right: 12px;
+        border-radius: 12px;
+    }
+    .layout-1 .music-item .title {
+        font-size: 14px;
+    }
+    .layout-1 .music-item .meta {
+        font-size: 11px;
+    }
+}
+/* Player queue rows follow the mock queue item (smaller jacket). */
+#player-music-list {
+    gap: 6px;
+}
+#player-music-list .music-item {
+    padding: 8px 12px 8px 8px;
+    border-radius: 14px;
+    min-height: 64px;
+    box-shadow: none;
+    border-color: transparent;
+    background: rgba(255, 255, 255, 0.55);
+}
+#player-music-list .music-item:hover {
+    transform: none;
+    background: rgba(255, 255, 255, 0.85);
+    box-shadow: var(--shadow-sm);
+}
+#player-music-list .music-art {
+    width: 48px;
+    height: 48px;
+    margin-right: 12px;
+    border-radius: 10px;
+}
+#player-music-list .music-item .title {
+    font-size: 13.5px;
+}
+#player-music-list .music-item .meta {
+    font-size: 11px;
+}
+.playlist-header {
+    background: var(--glass-bg);
+    border: 1px solid rgba(255, 255, 255, 0.78);
+    border-radius: 20px;
+    box-shadow: var(--shadow-md);
+    padding: 14px 16px;
+    margin-bottom: 12px;
+}
+.playlist-header h3 {
+    font-size: 15px;
+    font-weight: 800;
+}
+
+/* Playlist creation / editing. */
+.playlist-select-header-actions .primary-btn,
+.playlist-select-header-actions .secondary-btn,
+.playlist-header-actions .secondary-btn {
+    min-height: 44px;
+    border-radius: 12px;
+    padding: 10px 16px;
+}
+.playlist-card {
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.playlist-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-lg);
+}
+.playlist-card-open {
+    cursor: pointer;
+    border-radius: 16px;
+    padding: 2px;
+    margin: -2px;
+}
+.playlist-card-open:hover .playlist-card-chevron {
+    color: var(--accent-violet);
+    transform: translateX(2px);
+}
+.playlist-card-chevron {
+    transition: transform 0.2s ease, color 0.2s ease;
+}
+.playlist-card-actions {
+    justify-content: flex-start;
+    gap: 8px;
+}
+.playlist-card-actions button {
+    min-height: 42px;
+    border-radius: 12px;
+    padding: 9px 14px;
+}
+.playlist-card-actions .primary-btn {
+    flex: 1 1 auto;
+}
+.danger-btn {
+    color: #c2417f;
+}
+.danger-btn:hover {
+    background: rgba(244, 114, 182, 0.14);
+    border-color: rgba(194, 65, 127, 0.45);
+}
+.playlist-new-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 148px;
+    padding: 20px;
+    border-radius: 24px;
+    border: 1.5px dashed rgba(105, 120, 180, 0.5);
+    background: rgba(255, 255, 255, 0.35);
+    color: var(--text-sub);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease;
+}
+.playlist-new-card:hover {
+    border-color: var(--accent-color);
+    color: #0b7f96;
+    background: rgba(255, 255, 255, 0.6);
+}
+.playlist-new-plus {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+    font-weight: 400;
+    color: #0b7f96;
+    background: rgba(18, 181, 203, 0.14);
+}
+#playlist-picker-modal .modal-content,
+#playlist-share-modal .modal-content {
+    border-radius: 26px;
+    clip-path: inset(0 round 26px);
+}
+#playlist-picker-modal .modal-body {
+    gap: 14px;
+    padding: 20px 22px 22px;
+}
+.playlist-name-input {
+    min-height: 50px;
+    border-radius: 14px;
+    padding: 12px 14px;
+}
+.playlist-name-input:focus {
+    border-color: var(--accent-violet);
+    box-shadow: 0 0 0 3px rgba(124, 108, 240, 0.18);
+}
+.playlist-picker-toolbar {
+    position: sticky;
+    top: -20px;
+    z-index: 3;
+    padding: 10px 0;
+    background: rgba(252, 253, 255, 0.94);
+}
+.playlist-picker-search {
+    min-height: 48px;
+    border-radius: 999px;
+    padding: 8px 16px;
+}
+.playlist-picker-count {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #0b7f96;
+    background: rgba(18, 181, 203, 0.12);
+    border-radius: 999px;
+    padding: 6px 12px;
+}
+.playlist-selection-summary {
+    border-radius: 14px;
+    padding: 12px 14px;
+    line-height: 1.55;
+}
+.playlist-picker-item {
+    padding: 12px;
+    border-radius: 18px;
+    gap: 10px;
+    transition: border-color 0.18s ease, background 0.18s ease;
+}
+.playlist-picker-item.has-selection {
+    border-color: rgba(124, 108, 240, 0.65);
+    background: linear-gradient(130deg, rgba(237, 233, 255, 0.9), rgba(224, 250, 255, 0.85));
+    box-shadow: var(--shadow-sm);
+}
+.playlist-picker-song-row {
+    gap: 12px;
+    min-height: 52px;
+}
+.playlist-picker-song-row input[type="checkbox"] {
+    width: 22px;
+    height: 22px;
+    accent-color: var(--accent-violet);
+    cursor: pointer;
+}
+.playlist-picker-item img {
+    width: 52px;
+    height: 52px;
+    border-radius: 12px;
+}
+.playlist-picker-item-title {
+    font-size: 14px;
+    font-weight: 800;
+    line-height: 1.35;
+}
+.playlist-picker-item-meta {
+    font-size: 11.5px;
+    margin-top: 3px;
+}
+.playlist-picker-vocal-list {
+    padding-left: 34px;
+    gap: 7px;
+}
+.playlist-picker-vocal-option {
+    min-height: 36px;
+    padding: 7px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+}
+.playlist-picker-vocal-option input {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--accent-violet);
+}
+.playlist-picker-vocal-option:has(input:checked) {
+    background: var(--gradient-accent);
+    border-color: transparent;
+    color: #fff;
+    font-weight: 700;
+}
+.playlist-picker-no-vocal {
+    margin-left: 34px;
+}
+.playlist-picker-footer,
+.playlist-share-footer {
+    position: sticky;
+    bottom: -22px;
+    z-index: 3;
+    padding: 12px 0 2px;
+    background: rgba(252, 253, 255, 0.94);
+}
+.playlist-picker-footer button,
+.playlist-share-footer button {
+    min-height: 46px;
+    border-radius: 12px;
+    padding: 10px 20px;
+}
+.playlist-picker-footer .apply-btn {
+    flex: 1 1 auto;
+    max-width: 260px;
+}
+.playlist-share-textarea {
+    border-radius: 16px;
+    padding: 14px;
+}
+.playlist-share-textarea:focus {
+    border-color: var(--accent-violet);
+    box-shadow: 0 0 0 3px rgba(124, 108, 240, 0.18);
+}
+@media (max-width: 560px) {
+    #playlist-picker-modal .modal-body {
+        padding: 16px 14px 18px;
+    }
+    .playlist-picker-toolbar {
+        top: -16px;
+    }
+    .playlist-picker-footer,
+    .playlist-share-footer {
+        bottom: -18px;
+    }
+    .playlist-picker-footer .apply-btn {
+        max-width: none;
+    }
+    .playlist-card-actions button {
+        flex: 1 1 auto;
+    }
+    .playlist-new-card {
+        min-height: 120px;
+    }
+}
+
+/* Lyrics panel / section, mock panel styling. */
+.lyrics-panel,
+.lyrics-section {
+    background: linear-gradient(165deg, rgba(224, 250, 255, 0.85), rgba(255, 255, 255, 0.82) 46%, rgba(252, 231, 243, 0.75));
+    border: 1px solid rgba(255, 255, 255, 0.8);
+    border-radius: 20px;
+    box-shadow: var(--shadow-md);
+    padding: 18px 20px;
+}
+.lyrics-section {
+    padding: 16px 18px;
+}
+.lyrics-header {
+    margin-bottom: 6px;
+}
+.lyrics-title-wrap {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 0;
+    flex-wrap: wrap;
+}
+.lyrics-header h3 {
+    font-size: 15px;
+    font-weight: 800;
+}
+.lyrics-sub {
+    font-size: 12px;
+    color: var(--text-sub);
+    white-space: nowrap;
+}
+.lyrics-follow-btn {
+    min-height: 36px;
+    border-radius: 999px;
+    padding: 6px 12px;
+    background: rgba(255, 255, 255, 0.75);
+}
+.lyrics-scroll {
+    padding: 6px 2px;
+    scrollbar-width: thin;
+}
+.lyrics-line {
+    padding: 9px 12px;
+    border-radius: 10px;
+    font-size: 15.5px;
+    line-height: 1.85;
+    color: var(--text-sub);
+}
+.lyrics-line.seekable:hover {
+    background: rgba(255, 255, 255, 0.75);
+}
+.lyrics-line.active {
+    background: rgba(13, 148, 136, 0.14);
+    border-radius: 10px;
+    color: var(--text-main);
+    font-weight: 700;
+}
+.lyrics-legend {
+    gap: 8px 14px;
+    margin-top: 12px;
+    margin-bottom: 4px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-color);
+    font-weight: 600;
+}
+.lyrics-legend-icon {
+    width: 22px;
+    height: 22px;
+}
+.lyrics-legend-dot {
+    width: 9px;
+    height: 9px;
+}
+@media (max-width: 560px) {
+    .lyrics-panel,
+    .lyrics-section {
+        padding: 14px;
+        border-radius: 18px;
+    }
+    .lyrics-line {
+        font-size: 15px;
+        padding: 8px 10px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .recommend-card.recommend-entering,
+    .recommend-card.recommend-leaving {
+        animation: none !important;
+    }
+    .playlist-card:hover,
+    .layout-1 .music-item:hover {
+        transform: none;
+    }
+}
+
+/* Buttons must never be blocked by invisible layers: closed modals are
+   fully hidden (not just transparent), and the toast lets clicks pass
+   through everywhere except its own action button, so a persistent
+   update notice cannot cover controls underneath it. */
+.modal-overlay:not(.show) {
+    visibility: hidden;
+    pointer-events: none;
+}
+.modal-overlay.show {
+    visibility: visible;
+}
+.app-toast.show {
+    pointer-events: none;
+}
+.app-toast button {
+    pointer-events: auto;
+}
+#side-menu-overlay {
+    pointer-events: none !important;
+}
