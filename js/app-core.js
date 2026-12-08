@@ -576,6 +576,57 @@
 
     /* --------------------------------------------------- playlist share */
 
+    /*
+     * Share format v3 (old v1/v2 codes are intentionally unsupported):
+     *
+     *   "SMP3" + base64url(frame)
+     *   frame = flags(1) | storedLength(varint) | crc32(4, big-endian)
+     *           | storedPayload
+     *   crc32 covers flags + storedLength bytes + storedPayload, so a
+     *   truncated code (length mismatch) is distinguishable from a
+     *   corrupted/altered one (checksum mismatch) before decompression.
+     *   flags bit 0: storedPayload is deflate-raw; otherwise it is the
+     *   plain payload. The encoder emits whichever is shorter.
+     *
+     * Plain payload is a compact binary form: only non-default settings,
+     * enum/bitmask values, song ids as delta varints, and vocal keys as
+     * dictionary templates where occurrences of the song id (including
+     * zero-padded forms) are replaced by placeholders. This is lossless
+     * for arbitrary ids/vocal keys/settings strings.
+     */
+    var SHARE_PREFIX = 'SMP3';
+    var SHARE_VERSION = 3;
+    var SHARE_MAX_STORED_BYTES = 16 * 1024 * 1024;
+    var SHARE_MAX_PLAIN_BYTES = 16 * 1024 * 1024;
+    var SHARE_MAX_TRACKS = 1000000;
+    var SHARE_MAX_STRING_BYTES = 1024 * 1024;
+
+    function shareError(code, message) {
+        var error = new Error(message);
+        error.name = 'ShareCodeError';
+        error.code = code;
+        return error;
+    }
+
+    var CRC32_TABLE = null;
+    function crc32(bytes) {
+        if (!CRC32_TABLE) {
+            CRC32_TABLE = new Uint32Array(256);
+            for (var n = 0; n < 256; n++) {
+                var c = n;
+                for (var k = 0; k < 8; k++) {
+                    c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+                }
+                CRC32_TABLE[n] = c >>> 0;
+            }
+        }
+        var crc = 0xFFFFFFFF;
+        for (var i = 0; i < bytes.length; i++) {
+            crc = CRC32_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+        }
+        return (crc ^ 0xFFFFFFFF) >>> 0;
+    }
+
     function utf8ToBase64(value) {
         var bytes = new TextEncoder().encode(value);
         var binary = '';
@@ -597,50 +648,709 @@
         return String(value || '').replace(/\s+/g, '');
     }
 
-    function playlistSharePayload(playlist) {
+    function bytesToBase64Url(bytes) {
+        var binary = '';
+        var chunkSize = 0x8000;
+        for (var i = 0; i < bytes.length; i += chunkSize) {
+            binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+        }
+        return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function base64UrlToBytes(text) {
+        var base64 = text.replace(/-/g, '+').replace(/_/g, '/');
+        while (base64.length % 4 !== 0) base64 += '=';
+        var binary;
+        try {
+            binary = atob(base64);
+        } catch (e) {
+            throw shareError('format', 'invalid base64url');
+        }
+        var bytes = new Uint8Array(binary.length);
+        for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        return bytes;
+    }
+
+    /* Byte writer/reader with unsigned LEB128 varints. */
+    function createByteWriter() {
+        var bytes = [];
         return {
-            format: 'sekai-music-playlist',
-            version: 2,
-            playlist: {
-                name: playlist.name,
-                songIds: Array.from(new Set((playlist.songIds || []).map(String))),
-                tracks: Array.isArray(playlist.tracks)
-                    ? playlist.tracks.map(function (t) {
-                        return { songId: String(t.songId), vocalKey: String(t.vocalKey) };
-                    })
-                    : [],
-                searchTerm: playlist.searchTerm || '',
-                searchOperator: playlist.searchOperator || 'and',
-                publishedFrom: playlist.publishedFrom || '',
-                publishedTo: playlist.publishedTo || '',
-                activeTag: Array.isArray(playlist.activeTag) ? playlist.activeTag.map(String) : [],
-                activeWritten: playlist.activeWritten || 'all',
-                selectedChars: Array.isArray(playlist.selectedChars)
-                    ? playlist.selectedChars.map(String) : [],
-                sortKey: playlist.sortKey || 'publishedAt',
-                sortOrder: playlist.sortOrder || 'desc',
-                sortDiff: playlist.sortDiff || 'easy',
-                shuffle: !!playlist.shuffle,
-                repeatMode: playlist.repeatMode || 'none'
+            byte: function (value) { bytes.push(value & 0xFF); },
+            bytes: function (value) {
+                for (var i = 0; i < value.length; i++) bytes.push(value[i] & 0xFF);
+            },
+            varint: function (value) {
+                var v = value;
+                do {
+                    var b = v % 128;
+                    v = Math.floor(v / 128);
+                    bytes.push(v > 0 ? b + 128 : b);
+                } while (v > 0);
+            },
+            string: function (value) {
+                var encoded = new TextEncoder().encode(String(value == null ? '' : value));
+                this.varint(encoded.length);
+                this.bytes(encoded);
+            },
+            finish: function () { return Uint8Array.from(bytes); }
+        };
+    }
+
+    function createByteReader(bytes) {
+        var pos = 0;
+        return {
+            get pos() { return pos; },
+            get remaining() { return bytes.length - pos; },
+            byte: function () {
+                if (pos >= bytes.length) throw shareError('truncated', 'unexpected end');
+                return bytes[pos++];
+            },
+            bytes: function (length) {
+                if (!Number.isSafeInteger(length) || length < 0) {
+                    throw shareError('invalid', 'invalid byte length');
+                }
+                if (length > bytes.length - pos) {
+                    throw shareError('truncated', 'unexpected end');
+                }
+                var out = bytes.subarray(pos, pos + length);
+                pos += length;
+                return out;
+            },
+            varint: function () {
+                var result = 0;
+                var multiplier = 1;
+                for (var i = 0; i < 8; i++) {
+                    if (pos >= bytes.length) throw shareError('truncated', 'unexpected end');
+                    var b = bytes[pos++];
+                    result += (b & 0x7F) * multiplier;
+                    if (!Number.isSafeInteger(result)) {
+                        throw shareError('invalid', 'varint too large');
+                    }
+                    if ((b & 0x80) === 0) {
+                        // Reject non-canonical (overlong) encodings: they can
+                        // only come from alteration or a foreign encoder.
+                        var canonical = 1;
+                        var v = result;
+                        while (v >= 128) { canonical++; v = Math.floor(v / 128); }
+                        if (canonical !== i + 1) {
+                            throw shareError('invalid', 'non-canonical varint');
+                        }
+                        return result;
+                    }
+                    multiplier *= 128;
+                }
+                throw shareError('invalid', 'varint too long');
+            },
+            string: function () {
+                var length = this.varint();
+                if (length > SHARE_MAX_STRING_BYTES) {
+                    throw shareError('invalid', 'string too long');
+                }
+                var encoded = this.bytes(length);
+                try {
+                    return new TextDecoder('utf-8', { fatal: true }).decode(encoded);
+                } catch (e) {
+                    throw shareError('invalid', 'invalid utf-8');
+                }
             }
         };
     }
 
-    function encodePlaylistForSharing(playlist) {
-        if (!playlist || playlist.default) return '';
-        return utf8ToBase64(JSON.stringify(playlistSharePayload(playlist)));
+    function zigzagEncode(value) {
+        return value >= 0 ? value * 2 : -value * 2 - 1;
     }
 
-    // Throws on malformed input or an unsupported format/version.
-    // Import accepts share versions 1 and 2.
-    function decodePlaylistShareCode(code) {
-        var payload = JSON.parse(base64ToUtf8(normalizeBase64Input(code)));
-        var supported = payload && payload.format === 'sekai-music-playlist' &&
-            (payload.version === 1 || payload.version === 2);
-        if (!supported || !payload.playlist || typeof payload.playlist !== 'object') {
-            throw new Error('unsupported format');
+    function zigzagDecode(value) {
+        return value % 2 === 0 ? value / 2 : -(value + 1) / 2;
+    }
+
+    function writeEnum(writer, value, values) {
+        var index = values.indexOf(value);
+        if (index >= 0) {
+            writer.varint(index + 1);
+        } else {
+            writer.varint(0);
+            writer.string(String(value == null ? '' : value));
         }
-        return payload;
+    }
+
+    function readEnum(reader, values) {
+        var code = reader.varint();
+        if (code === 0) return reader.string();
+        if (code > values.length) throw shareError('invalid', 'enum value out of range');
+        return values[code - 1];
+    }
+
+    var SHARE_TAG_IDS = TAG_DEF.map(function (t) { return t.id; });
+    var SHARE_WRITTEN_IDS = ['all', 'newly', 'cover'];
+    var SHARE_REPEAT_MODES = ['none', 'all', 'one'];
+
+    function writeShareDate(writer, value) {
+        var text = String(value || '');
+        var match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+        if (match) {
+            var year = Number(match[1]);
+            var month = Number(match[2]);
+            var day = Number(match[3]);
+            var ms = Date.UTC(year, month - 1, day);
+            var d = new Date(ms);
+            if (d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 &&
+                d.getUTCDate() === day) {
+                writer.varint(1);
+                writer.varint(zigzagEncode(ms / 86400000));
+                return;
+            }
+        }
+        writer.varint(0);
+        writer.string(text);
+    }
+
+    function readShareDate(reader) {
+        var tag = reader.varint();
+        if (tag === 0) return reader.string();
+        if (tag !== 1) throw shareError('invalid', 'invalid date tag');
+        var days = zigzagDecode(reader.varint());
+        var d = new Date(days * 86400000);
+        if (isNaN(d.getTime())) throw shareError('invalid', 'invalid date');
+        var year = d.getUTCFullYear();
+        if (year < 0 || year > 9999) throw shareError('invalid', 'date out of range');
+        function pad(v, n) { return String(v).padStart(n, '0'); }
+        return pad(year, 4) + '-' + pad(d.getUTCMonth() + 1, 2) + '-' +
+            pad(d.getUTCDate(), 2);
+    }
+
+    function writeShareChar(writer, value) {
+        var text = String(value);
+        var match = /^(game|outside)_(0|[1-9]\d*)$/.exec(text);
+        if (match && Number.isSafeInteger(Number(match[2]))) {
+            writer.varint(Number(match[2]) * 2 + (match[1] === 'outside' ? 1 : 0) + 1);
+        } else {
+            writer.varint(0);
+            writer.string(text);
+        }
+    }
+
+    function readShareChar(reader) {
+        var code = reader.varint();
+        if (code === 0) return reader.string();
+        var value = code - 1;
+        return (value % 2 === 1 ? 'outside_' : 'game_') + Math.floor(value / 2);
+    }
+
+    function isCanonicalSongId(text) {
+        return /^(0|[1-9]\d*)$/.test(text) && Number.isSafeInteger(Number(text));
+    }
+
+    /*
+     * Replace occurrences of the song id inside a vocal key with
+     * placeholders: 00 00 = literal NUL, 00 01 = exact id string,
+     * 00 02 <width> = zero-padded id. Lossless for any vocal key.
+     */
+    function vocalKeyTemplate(songId, vocalKey) {
+        var candidates = [];
+        if (songId) {
+            candidates.push({ text: songId, code: [0, 1] });
+            if (isCanonicalSongId(songId)) {
+                for (var width = 2; width <= 8; width++) {
+                    var padded = songId.padStart(width, '0');
+                    if (padded !== songId) {
+                        candidates.push({ text: padded, code: [0, 2, width] });
+                    }
+                }
+            }
+            candidates.sort(function (a, b) { return b.text.length - a.text.length; });
+        }
+        var out = [];
+        var encoder = new TextEncoder();
+        var i = 0;
+        while (i < vocalKey.length) {
+            var ch = vocalKey[i];
+            if (ch === '\0') {
+                out.push(0, 0);
+                i++;
+                continue;
+            }
+            var matched = null;
+            for (var c = 0; c < candidates.length; c++) {
+                if (vocalKey.startsWith(candidates[c].text, i)) {
+                    matched = candidates[c];
+                    break;
+                }
+            }
+            if (matched) {
+                matched.code.forEach(function (b) { out.push(b); });
+                i += matched.text.length;
+            } else {
+                var codePoint = vocalKey.codePointAt(i);
+                var charText = String.fromCodePoint(codePoint);
+                encoder.encode(charText).forEach(function (b) { out.push(b); });
+                i += charText.length;
+            }
+        }
+        return Uint8Array.from(out);
+    }
+
+    function vocalKeyFromTemplate(songId, template) {
+        var out = [];
+        var encoder = new TextEncoder();
+        var i = 0;
+        while (i < template.length) {
+            var b = template[i++];
+            if (b !== 0) {
+                out.push(b);
+                continue;
+            }
+            if (i >= template.length) throw shareError('invalid', 'bad vocal template');
+            var code = template[i++];
+            if (code === 0) {
+                out.push(0);
+            } else if (code === 1) {
+                encoder.encode(songId).forEach(function (x) { out.push(x); });
+            } else if (code === 2) {
+                if (i >= template.length) throw shareError('invalid', 'bad vocal template');
+                var width = template[i++];
+                if (width < 2 || width > 8 || !isCanonicalSongId(songId)) {
+                    throw shareError('invalid', 'bad vocal template');
+                }
+                encoder.encode(songId.padStart(width, '0'))
+                    .forEach(function (x) { out.push(x); });
+            } else {
+                throw shareError('invalid', 'bad vocal template');
+            }
+        }
+        try {
+            return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(out));
+        } catch (e) {
+            throw shareError('invalid', 'invalid vocal key');
+        }
+    }
+
+    function sharePlaylistFields(playlist) {
+        var tracks;
+        if (Array.isArray(playlist.tracks) && playlist.tracks.length > 0) {
+            tracks = playlist.tracks.map(function (t) {
+                return {
+                    songId: String(t && t.songId != null ? t.songId : ''),
+                    vocalKey: String(t && t.vocalKey != null ? t.vocalKey
+                        : (t && t.assetbundleName != null ? t.assetbundleName : ''))
+                };
+            });
+        } else {
+            // Legacy songIds-only shape: keep the ids; import migrates them
+            // to each song's default vocal exactly as before.
+            var seen = new Set();
+            tracks = [];
+            (Array.isArray(playlist.songIds) ? playlist.songIds : []).forEach(function (id) {
+                var songId = String(id);
+                if (seen.has(songId)) return;
+                seen.add(songId);
+                tracks.push({ songId: songId, vocalKey: '' });
+            });
+        }
+        return {
+            name: String(playlist.name == null ? '' : playlist.name),
+            tracks: tracks,
+            searchTerm: String(playlist.searchTerm || ''),
+            searchOperator: String(playlist.searchOperator || 'and'),
+            publishedFrom: String(playlist.publishedFrom || ''),
+            publishedTo: String(playlist.publishedTo || ''),
+            activeTag: Array.isArray(playlist.activeTag)
+                ? playlist.activeTag.map(String) : [],
+            activeWritten: String(playlist.activeWritten || 'all'),
+            selectedChars: Array.isArray(playlist.selectedChars)
+                ? playlist.selectedChars.map(String) : [],
+            sortKey: String(playlist.sortKey || 'publishedAt'),
+            sortOrder: String(playlist.sortOrder || 'desc'),
+            sortDiff: String(playlist.sortDiff || 'easy'),
+            shuffle: !!playlist.shuffle,
+            repeatMode: String(playlist.repeatMode || 'none')
+        };
+    }
+
+    function playlistSharePayload(playlist) {
+        var fields = sharePlaylistFields(playlist || {});
+        return {
+            format: 'sekai-music-playlist',
+            version: SHARE_VERSION,
+            playlist: fields
+        };
+    }
+
+    var SHARE_SETTING_BITS = [
+        ['searchTerm', ''],
+        ['searchOperator', 'and'],
+        ['publishedFrom', ''],
+        ['publishedTo', ''],
+        ['activeTag', null],
+        ['activeWritten', 'all'],
+        ['selectedChars', null],
+        ['sortKey', 'publishedAt'],
+        ['sortOrder', 'desc'],
+        ['sortDiff', 'easy'],
+        ['shuffle', false],
+        ['repeatMode', 'none']
+    ];
+
+    function encodeSharePlain(fields) {
+        var writer = createByteWriter();
+        writer.byte(SHARE_VERSION);
+
+        var presence = 0;
+        SHARE_SETTING_BITS.forEach(function (entry, index) {
+            var value = fields[entry[0]];
+            var isDefault = entry[1] === null
+                ? value.length === 0
+                : value === entry[1];
+            if (!isDefault) presence |= (1 << index);
+        });
+        writer.varint(presence);
+        writer.string(fields.name);
+
+        if (presence & (1 << 0)) writer.string(fields.searchTerm);
+        if (presence & (1 << 1)) writeEnum(writer, fields.searchOperator, SEARCH_OPERATORS);
+        if (presence & (1 << 2)) writeShareDate(writer, fields.publishedFrom);
+        if (presence & (1 << 3)) writeShareDate(writer, fields.publishedTo);
+        if (presence & (1 << 4)) {
+            writer.varint(fields.activeTag.length);
+            fields.activeTag.forEach(function (tag) { writeEnum(writer, tag, SHARE_TAG_IDS); });
+        }
+        if (presence & (1 << 5)) writeEnum(writer, fields.activeWritten, SHARE_WRITTEN_IDS);
+        if (presence & (1 << 6)) {
+            writer.varint(fields.selectedChars.length);
+            fields.selectedChars.forEach(function (charKey) { writeShareChar(writer, charKey); });
+        }
+        if (presence & (1 << 7)) writeEnum(writer, fields.sortKey, SORT_KEYS);
+        if (presence & (1 << 8)) writeEnum(writer, fields.sortOrder, ['desc', 'asc']);
+        if (presence & (1 << 9)) writeEnum(writer, fields.sortDiff, DIFF_ORDER);
+        // Bit 10 (shuffle) carries its value in the presence bit itself.
+        if (presence & (1 << 11)) writeEnum(writer, fields.repeatMode, SHARE_REPEAT_MODES);
+
+        var templates = [];
+        var templateIndexByKey = new Map();
+        var trackTemplateIndexes = fields.tracks.map(function (track) {
+            var template = vocalKeyTemplate(track.songId, track.vocalKey);
+            var key = Array.from(template).join(',');
+            var index = templateIndexByKey.get(key);
+            if (index == null) {
+                index = templates.length;
+                templateIndexByKey.set(key, index);
+                templates.push(template);
+            }
+            return index;
+        });
+        writer.varint(templates.length);
+        templates.forEach(function (template) {
+            writer.varint(template.length);
+            writer.bytes(template);
+        });
+
+        writer.varint(fields.tracks.length);
+        var lastNumericId = 0;
+        fields.tracks.forEach(function (track, index) {
+            if (isCanonicalSongId(track.songId)) {
+                var id = Number(track.songId);
+                var delta = id - lastNumericId;
+                if (Number.isSafeInteger(delta) && Number.isSafeInteger(zigzagEncode(delta))) {
+                    writer.varint(zigzagEncode(delta) + 1);
+                    lastNumericId = id;
+                } else {
+                    writer.varint(0);
+                    writer.string(track.songId);
+                }
+            } else {
+                writer.varint(0);
+                writer.string(track.songId);
+            }
+            writer.varint(trackTemplateIndexes[index]);
+        });
+        return writer.finish();
+    }
+
+    function decodeSharePlain(bytes) {
+        var reader = createByteReader(bytes);
+        var version = reader.byte();
+        if (version !== SHARE_VERSION) {
+            throw shareError('unsupported-version', 'unsupported share version: ' + version);
+        }
+        var presence = reader.varint();
+        if (presence & ~0xFFF) throw shareError('invalid', 'unknown setting bits');
+
+        var fields = {
+            name: reader.string(),
+            tracks: [],
+            searchTerm: '',
+            searchOperator: 'and',
+            publishedFrom: '',
+            publishedTo: '',
+            activeTag: [],
+            activeWritten: 'all',
+            selectedChars: [],
+            sortKey: 'publishedAt',
+            sortOrder: 'desc',
+            sortDiff: 'easy',
+            shuffle: false,
+            repeatMode: 'none'
+        };
+        if (presence & (1 << 0)) fields.searchTerm = reader.string();
+        if (presence & (1 << 1)) fields.searchOperator = readEnum(reader, SEARCH_OPERATORS);
+        if (presence & (1 << 2)) fields.publishedFrom = readShareDate(reader);
+        if (presence & (1 << 3)) fields.publishedTo = readShareDate(reader);
+        if (presence & (1 << 4)) {
+            var tagCount = reader.varint();
+            if (tagCount > reader.remaining) throw shareError('invalid', 'tag count too large');
+            for (var i = 0; i < tagCount; i++) {
+                fields.activeTag.push(readEnum(reader, SHARE_TAG_IDS));
+            }
+        }
+        if (presence & (1 << 5)) fields.activeWritten = readEnum(reader, SHARE_WRITTEN_IDS);
+        if (presence & (1 << 6)) {
+            var charCount = reader.varint();
+            if (charCount > reader.remaining) throw shareError('invalid', 'char count too large');
+            for (var j = 0; j < charCount; j++) {
+                fields.selectedChars.push(readShareChar(reader));
+            }
+        }
+        if (presence & (1 << 7)) fields.sortKey = readEnum(reader, SORT_KEYS);
+        if (presence & (1 << 8)) fields.sortOrder = readEnum(reader, ['desc', 'asc']);
+        if (presence & (1 << 9)) fields.sortDiff = readEnum(reader, DIFF_ORDER);
+        fields.shuffle = !!(presence & (1 << 10));
+        if (presence & (1 << 11)) fields.repeatMode = readEnum(reader, SHARE_REPEAT_MODES);
+
+        var templateCount = reader.varint();
+        if (templateCount > reader.remaining + 1) {
+            throw shareError('invalid', 'template count too large');
+        }
+        var templates = [];
+        for (var t = 0; t < templateCount; t++) {
+            var templateLength = reader.varint();
+            if (templateLength > SHARE_MAX_STRING_BYTES) {
+                throw shareError('invalid', 'template too long');
+            }
+            templates.push(reader.bytes(templateLength));
+        }
+
+        var trackCount = reader.varint();
+        if (trackCount > SHARE_MAX_TRACKS || trackCount > reader.remaining) {
+            throw shareError('invalid', 'track count too large');
+        }
+        var lastNumericId = 0;
+        for (var k = 0; k < trackCount; k++) {
+            var code = reader.varint();
+            var songId;
+            if (code === 0) {
+                songId = reader.string();
+            } else {
+                var id = lastNumericId + zigzagDecode(code - 1);
+                if (!Number.isSafeInteger(id) || id < 0) {
+                    throw shareError('invalid', 'song id out of range');
+                }
+                lastNumericId = id;
+                songId = String(id);
+            }
+            var templateIndex = reader.varint();
+            if (templateIndex >= templates.length) {
+                throw shareError('invalid', 'vocal template index out of range');
+            }
+            fields.tracks.push({
+                songId: songId,
+                vocalKey: vocalKeyFromTemplate(songId, templates[templateIndex])
+            });
+        }
+        if (reader.remaining !== 0) {
+            throw shareError('invalid', 'trailing bytes in share payload');
+        }
+        return fields;
+    }
+
+    async function transformShareBytes(bytes, StreamCtor, maxOutputBytes) {
+        var stream = new StreamCtor('deflate-raw');
+        var writer = stream.writable.getWriter();
+        var reader = stream.readable.getReader();
+        var chunks = [];
+        var total = 0;
+        var readPromise = (async function () {
+            for (;;) {
+                var result = await reader.read();
+                if (result.done) break;
+                total += result.value.length;
+                if (maxOutputBytes != null && total > maxOutputBytes) {
+                    throw shareError('invalid', 'share payload too large');
+                }
+                chunks.push(result.value);
+            }
+        })();
+        try {
+            await writer.write(bytes);
+            await writer.close();
+        } catch (e) {
+            try { await reader.cancel(); } catch (ignored) { /* ignore */ }
+            throw e;
+        }
+        await readPromise;
+        var out = new Uint8Array(total);
+        var offset = 0;
+        chunks.forEach(function (chunk) {
+            out.set(chunk, offset);
+            offset += chunk.length;
+        });
+        return out;
+    }
+
+    function shareStreamCtor(options, key, globalName) {
+        if (options && key in options) return options[key];
+        return typeof global[globalName] === 'function' ? global[globalName] : null;
+    }
+
+    async function encodePlaylistForSharing(playlist, options) {
+        if (!playlist || playlist.default) return '';
+        var plain = encodeSharePlain(sharePlaylistFields(playlist));
+        var stored = plain;
+        var compressed = false;
+        var CompressionCtor = shareStreamCtor(options, 'compressionStream', 'CompressionStream');
+        if (CompressionCtor) {
+            try {
+                var deflated = await transformShareBytes(plain, CompressionCtor, null);
+                if (deflated.length < plain.length) {
+                    stored = deflated;
+                    compressed = true;
+                }
+            } catch (e) {
+                // Compression is an optimisation; the raw variant is valid.
+                stored = plain;
+                compressed = false;
+            }
+        }
+        var headerWriter = createByteWriter();
+        headerWriter.byte(compressed ? 1 : 0);
+        headerWriter.varint(stored.length);
+        var header = headerWriter.finish();
+        var crcInput = new Uint8Array(header.length + stored.length);
+        crcInput.set(header, 0);
+        crcInput.set(stored, header.length);
+        var crc = crc32(crcInput);
+        var frame = new Uint8Array(header.length + 4 + stored.length);
+        frame.set(header, 0);
+        frame[header.length] = (crc >>> 24) & 0xFF;
+        frame[header.length + 1] = (crc >>> 16) & 0xFF;
+        frame[header.length + 2] = (crc >>> 8) & 0xFF;
+        frame[header.length + 3] = crc & 0xFF;
+        frame.set(stored, header.length + 4);
+        return SHARE_PREFIX + bytesToBase64Url(frame);
+    }
+
+    /*
+     * Throws ShareCodeError with code one of:
+     *   'format'               not a share code / old format / bad characters
+     *   'unsupported-version'  recognised prefix, unknown version
+     *   'unsupported-environment' compressed code but no DecompressionStream
+     *   'truncated'            code ends before the declared length
+     *   'corrupt'              checksum mismatch / extra data / non-canonical
+     *   'invalid'              structurally decoded but values are invalid
+     * Old v1/v2 codes are intentionally not accepted.
+     */
+    async function decodePlaylistShareCode(code, options) {
+        var text = normalizeBase64Input(code);
+        if (!text) throw shareError('format', 'empty share code');
+        if (/^SMP\d/.test(text) && !text.startsWith(SHARE_PREFIX)) {
+            throw shareError('unsupported-version', 'unsupported share version');
+        }
+        if (!text.startsWith(SHARE_PREFIX)) {
+            throw shareError('format', 'not a current share code');
+        }
+        var encoded = text.slice(SHARE_PREFIX.length);
+        if (!encoded) throw shareError('truncated', 'share code is truncated');
+        if (!/^[A-Za-z0-9_-]+$/.test(encoded)) {
+            throw shareError('format', 'invalid characters in share code');
+        }
+        if (encoded.length % 4 === 1) {
+            // A complete code never has this length. If the decodable part
+            // already satisfies the declared length, a character was added
+            // (corrupt); otherwise the code was cut off (truncated).
+            var partialFrame = base64UrlToBytes(encoded.slice(0, -1));
+            if (partialFrame.length >= 6) {
+                var partialReader = createByteReader(partialFrame.subarray(1));
+                try {
+                    var partialStoredLength = partialReader.varint();
+                    if (partialFrame.length >= 1 + partialReader.pos + 4 + partialStoredLength) {
+                        throw shareError('corrupt', 'extra data in share code');
+                    }
+                } catch (e) {
+                    if (e && e.code === 'corrupt') throw e;
+                }
+            }
+            throw shareError('truncated', 'share code is truncated');
+        }
+        var frame = base64UrlToBytes(encoded);
+        if (frame.length < 6) throw shareError('truncated', 'share code is truncated');
+
+        var flags = frame[0];
+        if (flags & ~1) throw shareError('format', 'unknown share flags');
+        var headerReader = createByteReader(frame.subarray(1));
+        var storedLength;
+        try {
+            storedLength = headerReader.varint();
+        } catch (e) {
+            if (e && e.code === 'invalid') throw shareError('corrupt', e.message);
+            throw e;
+        }
+        var headerLength = 1 + headerReader.pos;
+        if (storedLength > SHARE_MAX_STORED_BYTES) {
+            throw shareError('invalid', 'share payload too large');
+        }
+        var expectedLength = headerLength + 4 + storedLength;
+        if (frame.length < expectedLength) {
+            throw shareError('truncated', 'share code is truncated');
+        }
+        if (frame.length > expectedLength) {
+            throw shareError('corrupt', 'extra data in share code');
+        }
+        // Length is exact; a non-canonical final character means the code
+        // was altered rather than truncated.
+        if (bytesToBase64Url(frame) !== encoded) {
+            throw shareError('corrupt', 'non-canonical share code');
+        }
+        var stored = frame.subarray(headerLength + 4);
+        var expectedCrc = ((frame[headerLength] << 24) |
+            (frame[headerLength + 1] << 16) |
+            (frame[headerLength + 2] << 8) |
+            frame[headerLength + 3]) >>> 0;
+        var crcInput = new Uint8Array(headerLength + stored.length);
+        crcInput.set(frame.subarray(0, headerLength), 0);
+        crcInput.set(stored, headerLength);
+        if (crc32(crcInput) !== expectedCrc) {
+            throw shareError('corrupt', 'share code checksum mismatch');
+        }
+
+        var plain;
+        if (flags & 1) {
+            var DecompressionCtor = shareStreamCtor(
+                options, 'decompressionStream', 'DecompressionStream');
+            if (!DecompressionCtor) {
+                throw shareError('unsupported-environment',
+                    'decompression is not available in this browser');
+            }
+            try {
+                plain = await transformShareBytes(
+                    stored, DecompressionCtor, SHARE_MAX_PLAIN_BYTES);
+            } catch (e) {
+                if (e && e.code) throw e;
+                throw shareError('invalid', 'share payload cannot be decompressed');
+            }
+        } else {
+            plain = stored;
+        }
+        if (plain.length > SHARE_MAX_PLAIN_BYTES) {
+            throw shareError('invalid', 'share payload too large');
+        }
+        var fields = decodeSharePlain(plain);
+        fields.songIds = Array.from(new Set(fields.tracks.map(function (t) {
+            return t.songId;
+        })));
+        return {
+            format: 'sekai-music-playlist',
+            version: SHARE_VERSION,
+            playlist: fields
+        };
     }
 
     /* ----------------------------------------------------------- speech */
@@ -820,6 +1530,8 @@
         playlistSharePayload: playlistSharePayload,
         encodePlaylistForSharing: encodePlaylistForSharing,
         decodePlaylistShareCode: decodePlaylistShareCode,
+        SHARE_PREFIX: SHARE_PREFIX,
+        SHARE_VERSION: SHARE_VERSION,
         normalizeSpeechSettings: normalizeSpeechSettings,
         adjustSpeechText: adjustSpeechText,
         buildSpeechParts: buildSpeechParts,

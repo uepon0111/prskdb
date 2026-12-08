@@ -11,6 +11,7 @@ class FakeAudio {
         this.preload = '';
         this.playsInline = false;
         this.muted = false;
+        this.volume = 1;
         this.paused = true;
         this.ended = false;
         this.duration = 180;
@@ -47,6 +48,8 @@ class FakeAudio {
     load() {
         this.loadCalls++;
         this.readyState = 0;
+        this.currentTime = 0;
+        this.paused = true;
     }
     removeAttribute(name) {
         if (name === 'src') this.src = '';
@@ -597,7 +600,7 @@ test('stop with clearQueue clears current track and metadata', () => {
     assert.equal(snapshots[snapshots.length - 1], null);
 });
 
-test('audioSession type is set to playback once before first play', () => {
+test('audioSession type is playback before play and not rewritten while unchanged', () => {
     let sets = 0;
     const audioSession = {};
     Object.defineProperty(audioSession, 'type', {
@@ -625,4 +628,119 @@ test('destroy removes listeners and media handlers', () => {
     audio.ended = true;
     audio.emit('ended');
     assert.equal(engine.currentEntry.key, 'track-0');
+});
+
+
+/* ------------------------------------------- resume-after-pause recovery */
+
+test('audioSession type is re-asserted and muted/volume reset on every play', () => {
+    const audioSession = { type: 'auto' };
+    const { engine, audio } = makeEngine({ audioSession });
+    engine.setQueue(entries(2), 0, { autoplay: true, userInitiated: true });
+    assert.equal(audioSession.type, 'playback');
+
+    engine.pause();
+    // Simulate the OS resetting the session while backgrounded, plus an
+    // externally altered element state.
+    audioSession.type = 'ambient';
+    audio.muted = true;
+    audio.volume = 0;
+    engine.play(true);
+    assert.equal(audioSession.type, 'playback');
+    assert.equal(audio.muted, false);
+    assert.equal(audio.volume, 1);
+});
+
+test('resume while hidden reloads preserving position; short foreground resume does not', () => {
+    let visible = true;
+    const { engine, audio } = makeEngine({ isVisible: () => visible });
+    engine.setQueue(entries(2), 0, { autoplay: true, userInitiated: true });
+    audio.readyState = 4;
+    audio.currentTime = 42;
+
+    // Short foreground pause/resume: buffered element is left untouched.
+    engine.pause();
+    engine.play(true);
+    assert.equal(audio.loadCalls, 0);
+    assert.equal(audio.currentTime, 42);
+
+    // Background pause, resume from the lock screen (page hidden):
+    // reload first, position preserved, play() still synchronous.
+    engine.pause();
+    visible = false;
+    const playsBefore = audio.playCalls;
+    engine.play(true);
+    assert.equal(audio.loadCalls, 1);
+    assert.equal(audio.playCalls, playsBefore + 1);
+    assert.equal(audio.currentTime, 42);
+    assert.equal(engine.state.intent, 'playing');
+});
+
+test('resume after a long pause reloads even in the foreground', () => {
+    const ctx = makeEngine();
+    const { engine, audio } = ctx;
+    engine.setQueue(entries(2), 0, { autoplay: true, userInitiated: true });
+    audio.readyState = 4;
+    audio.currentTime = 30;
+    engine.pause();
+    ctx.advanceNow(31000);
+    engine.play(true);
+    assert.equal(audio.loadCalls, 1);
+    assert.equal(audio.currentTime, 30);
+});
+
+test('external pause then hidden resume reloads preserving position', () => {
+    let visible = false;
+    const { engine, audio } = makeEngine({ isVisible: () => visible });
+    engine.setQueue(entries(2), 0, { autoplay: true, userInitiated: true });
+    audio.readyState = 4;
+    audio.currentTime = 25;
+    audio.emit('playing');
+    // OS interruption pauses the element externally.
+    audio.paused = true;
+    audio.emit('pause');
+    assert.equal(engine.state.intent, 'paused');
+    engine.play(true); // lock-screen play while hidden
+    assert.equal(audio.loadCalls, 1);
+    assert.equal(audio.currentTime, 25);
+    assert.equal(engine.state.intent, 'playing');
+});
+
+test('early resume recovery reloads once when no progress follows a resume', () => {
+    const ctx = makeEngine();
+    const { engine, audio } = ctx;
+    engine.setQueue(entries(2), 0, { autoplay: true, userInitiated: true });
+    audio.readyState = 4;
+    audio.currentTime = 42;
+    engine.pause();
+    engine.play(true);
+    assert.equal(audio.loadCalls, 0);
+
+    // Element claims to be ready but position never advances and no
+    // `playing` event arrives: recover early instead of after 20s.
+    ctx.advanceNow(6000);
+    assert.equal(engine.checkStall(ctx.now), true);
+    assert.equal(audio.loadCalls, 1);
+    assert.equal(audio.currentTime, 42);
+
+    // Bounded: a second silent period does not trigger another early
+    // reload (the normal stall watchdog takes over from here).
+    audio.readyState = 4;
+    ctx.advanceNow(6000);
+    assert.equal(engine.checkStall(ctx.now), false);
+    assert.equal(audio.loadCalls, 1);
+});
+
+test('early resume recovery does not fire when playback progresses', () => {
+    const ctx = makeEngine();
+    const { engine, audio } = ctx;
+    engine.setQueue(entries(2), 0, { autoplay: true, userInitiated: true });
+    audio.readyState = 4;
+    audio.currentTime = 42;
+    engine.pause();
+    engine.play(true);
+    audio.currentTime = 48; // progress without a `playing` event
+    ctx.advanceNow(6000);
+    assert.equal(engine.checkStall(ctx.now), false);
+    assert.equal(audio.loadCalls, 0);
 });
