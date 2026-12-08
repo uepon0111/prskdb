@@ -1058,3 +1058,21 @@ test('smoke: background drift is compositor-only and backdrop blur is chrome-onl
         `backdrop-filter should stay on fixed chrome only, found ${backdropDecls.length} declarations`);
     assert.ok(!css.includes('blur(50px)'), 'jacket backdrops should not use blur(50px)');
 });
+
+test('smoke: update toast stays visible and clear of the mini player', () => {
+    // The update notice auto-hid after 8s, leaving an invisible,
+    // unpressable reload button; its fixed offset also sat on top of
+    // the mini player, and left:50% shrink-to-fit squeezed it into a
+    // tall narrow pill on phones.
+    const css = fs.readFileSync(path.join(repoDir, 'css/redesign.css'), 'utf8');
+    assert.ok(indexHtml.includes('persistentToast'),
+        'action toasts should persist until their button is pressed');
+    assert.ok(!indexHtml.includes('action ? 8000'),
+        'action toasts must not auto-hide');
+    assert.ok(css.includes('width: max-content'),
+        'toast width should not be capped by the right half of the screen');
+    assert.ok(css.includes('body.mini-player-visible .app-toast'),
+        'toast should offset itself above the mini player');
+    assert.ok(indexHtml.includes("classList.toggle('mini-player-visible'"),
+        'mini player visibility should be mirrored on body for the toast offset');
+});

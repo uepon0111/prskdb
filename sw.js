@@ -3,15 +3,15 @@ const CACHE_PREFIX = 'sekai-music-db-pwa-';
 // Versioned asset URLs plus the network-first shell fetch below keep
 // index.html and its CSS/JS from different releases from being mixed
 // (which rendered the new markup with the previous release's CSS).
-const CACHE_NAME = `${CACHE_PREFIX}v13`;
+const CACHE_NAME = `${CACHE_PREFIX}v14`;
 const APP_SHELL = [
   './',
   './index.html',
-  './css/redesign.css?v=13',
-  './js/app-core.js?v=13',
-  './js/recommendations.js?v=13',
-  './js/playback-engine.js?v=13',
-  './js/lyrics.js?v=13',
+  './css/redesign.css?v=14',
+  './js/app-core.js?v=14',
+  './js/recommendations.js?v=14',
+  './js/playback-engine.js?v=14',
+  './js/lyrics.js?v=14',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -23,11 +23,11 @@ const APP_SHELL = [
 const REQUIRED_SHELL = new Set([
   './',
   './index.html',
-  './css/redesign.css?v=13',
-  './js/app-core.js?v=13',
-  './js/recommendations.js?v=13',
-  './js/playback-engine.js?v=13',
-  './js/lyrics.js?v=13',
+  './css/redesign.css?v=14',
+  './js/app-core.js?v=14',
+  './js/recommendations.js?v=14',
+  './js/playback-engine.js?v=14',
+  './js/lyrics.js?v=14',
   './manifest.json'
 ]);
 const NAVIGATION_TIMEOUT_MS = 3500;

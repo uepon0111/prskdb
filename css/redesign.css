@@ -1109,7 +1109,27 @@ input[type="range"] {
     color: #fff;
     border-radius: 999px;
     box-shadow: var(--shadow-lg);
+    /* left: 50% shrink-to-fit is capped by the right half of the screen,
+       which squeezed the toast into a tall narrow pill on phones. */
+    width: max-content;
     max-width: calc(100vw - 28px);
+    transition: opacity 0.2s ease, transform 0.2s ease, bottom 0.2s ease;
+}
+
+/* Keep the toast clear of the mini player: the fixed 88px offset sat on
+   top of it (heavily on phones, where the mini player floats above the
+   tab bar), hiding the player controls behind the notice. */
+body.mini-player-visible .app-toast {
+    bottom: calc(102px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (max-width: 860px) {
+    .app-toast {
+        bottom: calc(var(--tabbar-h) + 14px + env(safe-area-inset-bottom, 0px));
+    }
+    body.mini-player-visible .app-toast {
+        bottom: calc(var(--tabbar-h) + 86px + env(safe-area-inset-bottom, 0px));
+    }
 }
 
 #loading {

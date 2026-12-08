@@ -1879,7 +1879,7 @@
         }
 
     </style>
-    <link rel="stylesheet" href="./css/redesign.css?v=13">
+    <link rel="stylesheet" href="./css/redesign.css?v=14">
 </head>
 <body>
 
@@ -2455,10 +2455,10 @@
 
     <div id="app-toast" class="app-toast" role="status" aria-live="polite"></div>
 
-    <script src="./js/app-core.js?v=13"></script>
-    <script src="./js/playback-engine.js?v=13"></script>
-    <script src="./js/lyrics.js?v=13"></script>
-    <script src="./js/recommendations.js?v=13"></script>
+    <script src="./js/app-core.js?v=14"></script>
+    <script src="./js/playback-engine.js?v=14"></script>
+    <script src="./js/lyrics.js?v=14"></script>
+    <script src="./js/recommendations.js?v=14"></script>
     <script>
         const DB_BASE = 'https://sekai-world.github.io/sekai-master-db-diff';
         const ASSET_BASE = 'https://storage.sekai.best/sekai-jp-assets';
@@ -5674,6 +5674,9 @@
                 (visible('player-view-container') && !viewingPlayingPlaylist)
             );
 
+            // Lets the toast offset itself above the mini player (see
+            // body.mini-player-visible .app-toast in css/redesign.css).
+            document.body.classList.toggle('mini-player-visible', shouldShow);
             if (shouldShow) {
                 miniPlayer.classList.add('show');
                 mainEl.classList.add('with-mini-player');
@@ -6820,6 +6823,12 @@
         // UI, persistence and speech therefore always run after playback starts
         // and can never delay a track transition.
         let toastTimer = null;
+        // An action toast (the update notice) must stay until its button is
+        // pressed: auto-hiding it after a few seconds left an invisible,
+        // unpressable button and no way to reload into the new version.
+        // A transient toast may temporarily replace it, after which the
+        // action toast is shown again.
+        let persistentToast = null;
         function hideToast() {
             const toast = uiRef('app-toast');
             if (toast) toast.classList.remove('show');
@@ -6832,15 +6841,18 @@
         function showToast(message, actionLabel = '', action = null) {
             const toast = uiRef('app-toast');
             if (!toast) return;
+            const hasAction = !!(actionLabel && typeof action === 'function');
+            if (hasAction) persistentToast = { message, actionLabel, action };
             toast.textContent = '';
             const text = document.createElement('span');
             text.textContent = message;
             toast.appendChild(text);
-            if (actionLabel && typeof action === 'function') {
+            if (hasAction) {
                 const button = document.createElement('button');
                 button.type = 'button';
                 button.textContent = actionLabel;
                 button.addEventListener('click', () => {
+                    persistentToast = null;
                     hideToast();
                     action();
                 });
@@ -6848,7 +6860,13 @@
             }
             toast.classList.add('show');
             if (toastTimer !== null) clearTimeout(toastTimer);
-            toastTimer = setTimeout(hideToast, action ? 8000 : 4000);
+            toastTimer = hasAction ? null : setTimeout(() => {
+                hideToast();
+                if (persistentToast) {
+                    const pending = persistentToast;
+                    showToast(pending.message, pending.actionLabel, pending.action);
+                }
+            }, 4000);
         }
 
         function buildPlaybackEntry(music, vocal, playlistId) {
