@@ -1879,7 +1879,7 @@
         }
 
     </style>
-    <link rel="stylesheet" href="./css/redesign.css?v=16">
+    <link rel="stylesheet" href="./css/redesign.css?v=17">
 </head>
 <body>
 
@@ -2063,9 +2063,6 @@
                             <button type="button" class="secondary-btn" id="playlist-import-btn">
                                 <span class="material-icons-round">file_download</span>インポート
                             </button>
-                            <button type="button" class="primary-btn" id="playlist-create-btn">
-                                <span class="material-icons-round">add</span>新規作成
-                            </button>
                         </div>
                     </div>
                     <div id="playlist-card-grid" class="playlist-card-grid"></div>
@@ -2194,9 +2191,14 @@
                             </div>
                         </div>
                     </div>
-                    <div id="p-lyrics-panel" class="lyrics-panel" hidden></div>
                 </div>
 
+                <div class="player-bottom-tabs" role="tablist" aria-label="歌詞と再生リストの切り替え">
+                    <button type="button" role="tab" id="player-tab-lyrics" aria-selected="false">歌詞</button>
+                    <button type="button" role="tab" id="player-tab-queue" aria-selected="true" class="active">再生リスト</button>
+                </div>
+                <div class="player-bottom" id="player-bottom" data-tab="queue">
+                <div id="p-lyrics-panel" class="lyrics-panel" hidden></div>
                 <div class="player-playlist">
                     <div class="playlist-header">
                         <h3>再生リスト</h3>
@@ -2208,6 +2210,7 @@
                     </div>
                     
                     <div id="player-music-list" class="list-container layout-1"></div>
+                </div>
                 </div>
             </div>
         </div>
@@ -2406,9 +2409,40 @@
                     <button type="button" class="playlist-picker-selected-only" id="playlist-picker-selected-only" aria-pressed="false">選択中のみ</button>
                     <span id="playlist-picker-count" class="playlist-picker-count" aria-live="polite">0曲選択</span>
                 </div>
+                <div class="playlist-picker-filters" aria-label="曲の探し方">
+                    <div class="playlist-picker-filter-row">
+                        <span class="playlist-picker-filter-label">カテゴリ</span>
+                        <div class="playlist-picker-chip-row" id="playlist-picker-written-chips"></div>
+                    </div>
+                    <div class="playlist-picker-filter-row">
+                        <span class="playlist-picker-filter-label">ユニット</span>
+                        <div class="playlist-picker-chip-row" id="playlist-picker-unit-chips"></div>
+                    </div>
+                    <div class="playlist-picker-filter-row">
+                        <span class="playlist-picker-filter-label">キャラクター</span>
+                        <div class="playlist-picker-chip-row playlist-picker-char-row" id="playlist-picker-char-chips"></div>
+                    </div>
+                    <div class="playlist-picker-filter-row playlist-picker-sort-row">
+                        <span class="playlist-picker-filter-label">並び替え</span>
+                        <select id="playlist-picker-sort-key" aria-label="並び替え">
+                            <option value="publishedAt" selected>公開日時順</option>
+                            <option value="title">タイトル順</option>
+                            <option value="id">ID順</option>
+                        </select>
+                        <button type="button" class="playlist-picker-sort-order" id="playlist-picker-sort-order" aria-label="昇順/降順切り替え">
+                            <span class="material-icons-round" id="playlist-picker-sort-order-icon">arrow_downward</span>
+                        </button>
+                        <span class="playlist-picker-result-count" id="playlist-picker-result-count" aria-live="polite"></span>
+                        <button type="button" class="playlist-picker-filter-clear" id="playlist-picker-filter-clear">絞り込みをクリア</button>
+                    </div>
+                </div>
                 <div class="playlist-selection-summary">
-                    <span>選択したボーカルをこの再生リストの再生対象にします。同じ曲でもボーカルごとに別項目として登録できます。</span>
-                    <strong id="playlist-picker-selected-count">0曲</strong>
+                    <div class="playlist-selection-summary-head">
+                        <span>選択中（ボーカルごとに別項目として登録できます）</span>
+                        <strong id="playlist-picker-selected-count">0曲</strong>
+                        <button type="button" class="playlist-picker-clear-all" id="playlist-picker-clear-all">すべて解除</button>
+                    </div>
+                    <div class="playlist-picker-selected-tray" id="playlist-picker-selected-tray"></div>
                 </div>
                 <div id="playlist-picker-list" class="playlist-picker-list"></div>
                 <div class="playlist-picker-footer">
@@ -2459,10 +2493,10 @@
 
     <div id="app-toast" class="app-toast" role="status" aria-live="polite"></div>
 
-    <script src="./js/app-core.js?v=16"></script>
-    <script src="./js/playback-engine.js?v=16"></script>
-    <script src="./js/lyrics.js?v=16"></script>
-    <script src="./js/recommendations.js?v=16"></script>
+    <script src="./js/app-core.js?v=17"></script>
+    <script src="./js/playback-engine.js?v=17"></script>
+    <script src="./js/lyrics.js?v=17"></script>
+    <script src="./js/recommendations.js?v=17"></script>
     <script>
         const DB_BASE = 'https://sekai-world.github.io/sekai-master-db-diff';
         const ASSET_BASE = 'https://storage.sekai.best/sekai-jp-assets';
@@ -2734,6 +2768,13 @@
         let playlistPickerSearchTerm = '';
         let playlistPickerSelectedOnly = false;
         let playlistPickerReturnView = 'selection';
+        // Picker browse state: same filter-state shape and engine as the
+        // library/player panels (search, unit tag, written/cover,
+        // character AND, sort), so finding songs works the same way
+        // everywhere. Selection itself stays in playlistPickerSelectedIds
+        // and is untouched by browsing.
+        const playlistPickerFilter = createFilterState();
+        let playlistPickerFiltersBuilt = false;
         let playlistShareMode = 'import';
         let playlistShareExportPromise = null;
         let playlistShareExportToken = 0;
@@ -3488,6 +3529,8 @@
             playlistPickerReturnView = returnView === 'active' ? 'active' : 'selection';
             playlistPickerSearchTerm = '';
             playlistPickerSelectedOnly = false;
+            Core.resetFilterState(playlistPickerFilter);
+            buildPlaylistPickerFilters();
             syncPlaylistPickerToolbar();
             const target = targetId ? playlists.find(p => p.id === targetId) : null;
             if (mode === 'create') {
@@ -3657,6 +3700,114 @@
             return item;
         }
 
+
+        function buildPlaylistPickerFilters() {
+            const makeChip = (label, isActive, onClick) => {
+                const chip = document.createElement('button');
+                chip.type = 'button';
+                chip.className = 'playlist-picker-chip';
+                chip.textContent = label;
+                chip.classList.toggle('active', isActive());
+                chip.setAttribute('aria-pressed', isActive() ? 'true' : 'false');
+                chip.addEventListener('click', () => { onClick(); buildPlaylistPickerFilters(); renderPlaylistPickerList(); });
+                return chip;
+            };
+            const writtenBox = document.getElementById('playlist-picker-written-chips');
+            if (writtenBox) {
+                writtenBox.innerHTML = '';
+                WRITTEN_DEF.forEach(w => writtenBox.appendChild(makeChip(
+                    w.id === 'all' ? 'すべて' : w.label,
+                    () => playlistPickerFilter.activeWritten === w.id,
+                    () => { playlistPickerFilter.activeWritten = w.id; })));
+            }
+            const unitBox = document.getElementById('playlist-picker-unit-chips');
+            if (unitBox) {
+                unitBox.innerHTML = '';
+                TAG_DEF.forEach(t => unitBox.appendChild(makeChip(t.label,
+                    () => t.id === 'all'
+                        ? playlistPickerFilter.activeTag.size === 0 || playlistPickerFilter.activeTag.has('all')
+                        : playlistPickerFilter.activeTag.has(t.id),
+                    () => {
+                        if (t.id === 'all') playlistPickerFilter.activeTag = new Set(['all']);
+                        else {
+                            const next = new Set(playlistPickerFilter.activeTag);
+                            next.delete('all');
+                            if (next.has(t.id)) next.delete(t.id); else next.add(t.id);
+                            playlistPickerFilter.activeTag = next;
+                        }
+                    })));
+            }
+            const charBox = document.getElementById('playlist-picker-char-chips');
+            if (charBox) {
+                charBox.innerHTML = '';
+                gameChars.forEach(c => {
+                    const name = (c.firstName || '') + (c.givenName || '');
+                    const key = `game_${c.id}`;
+                    const chip = makeChip(name,
+                        () => playlistPickerFilter.selectedChars.has(key),
+                        () => {
+                            if (playlistPickerFilter.selectedChars.has(key)) playlistPickerFilter.selectedChars.delete(key);
+                            else playlistPickerFilter.selectedChars.add(key);
+                        });
+                    const img = document.createElement('img');
+                    img.src = getCharacterImageUrl(c.id);
+                    img.alt = '';
+                    img.loading = 'lazy';
+                    img.decoding = 'async';
+                    img.onerror = () => handleImageError(img);
+                    chip.prepend(img);
+                    charBox.appendChild(chip);
+                });
+            }
+            const sortKey = document.getElementById('playlist-picker-sort-key');
+            if (sortKey) sortKey.value = playlistPickerFilter.sortKey;
+            const sortIcon = document.getElementById('playlist-picker-sort-order-icon');
+            if (sortIcon) sortIcon.textContent =
+                playlistPickerFilter.sortOrder === 'asc' ? 'arrow_upward' : 'arrow_downward';
+            playlistPickerFiltersBuilt = true;
+        }
+
+        function renderPlaylistPickerTray(songIds) {
+            const tray = document.getElementById('playlist-picker-selected-tray');
+            if (!tray) return;
+            tray.innerHTML = '';
+            if (!songIds || songIds.size === 0) {
+                const empty = document.createElement('span');
+                empty.className = 'playlist-picker-tray-empty';
+                empty.textContent = 'まだ選択されていません。下のリストから曲を選んでください。';
+                tray.appendChild(empty);
+                return;
+            }
+            const byId = new Map(musics.map(m => [String(m.id), m]));
+            const ids = [...songIds];
+            ids.slice(0, 12).forEach(songId => {
+                const chip = document.createElement('span');
+                chip.className = 'playlist-picker-tray-chip';
+                const label = document.createElement('span');
+                label.textContent = byId.get(songId)?.title || `ID ${songId}`;
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.textContent = '×';
+                remove.setAttribute('aria-label', `${label.textContent}の選択を解除`);
+                remove.addEventListener('click', () => {
+                    [...playlistPickerSelectedIds].forEach(key => {
+                        if (String(parsePlaylistTrackKey(key)?.songId) === String(songId)) {
+                            playlistPickerSelectedIds.delete(key);
+                        }
+                    });
+                    renderPlaylistPickerList();
+                });
+                chip.append(label, remove);
+                tray.appendChild(chip);
+            });
+            if (ids.length > 12) {
+                const more = document.createElement('span');
+                more.className = 'playlist-picker-tray-more';
+                more.textContent = `ほか${ids.length - 12}曲（「選択中のみ」で確認できます）`;
+                tray.appendChild(more);
+            }
+        }
+
         function renderPlaylistPickerList() {
             const container = document.getElementById('playlist-picker-list');
             if (!container) return;
@@ -3665,10 +3816,8 @@
                 playlistPickerRenderDebounceTimer = null;
             }
 
-            const terms = normalizeSearchText(playlistPickerSearchTerm).split(/\s+/).filter(Boolean);
-            let visible = terms.length
-                ? musics.filter(m => terms.every(term => m._searchText.includes(term)))
-                : musics;
+            playlistPickerFilter.searchTerm = playlistPickerSearchTerm;
+            let visible = Core.filterAndSortMusics(musics, playlistPickerFilter);
             if (playlistPickerSelectedOnly) {
                 const selectedSongIds = new Set();
                 playlistPickerSelectedIds.forEach(key => {
@@ -3677,12 +3826,14 @@
                 });
                 visible = visible.filter(m => selectedSongIds.has(String(m.id)));
             }
+            const resultCount = document.getElementById('playlist-picker-result-count');
+            if (resultCount) resultCount.textContent = `${visible.length}曲表示`;
             if (visible.length === 0) {
                 disconnectProgressiveObserver(playlistPickerRenderState);
                 container.innerHTML = `<div class="playlist-picker-empty">${
                     playlistPickerSelectedOnly && playlistPickerSelectedIds.size === 0
                         ? 'まだ曲が選択されていません。'
-                        : '条件に合う曲がありません。検索を変更してください。'
+                        : '条件に合う曲がありません。検索や絞り込みを変更してください。'
                 }</div>`;
                 updatePlaylistPickerCounts();
                 return;
@@ -3719,6 +3870,7 @@
             const itemCount = playlistPickerSelectedIds.size;
             if (countEl) countEl.textContent = `${count}曲・${itemCount}項目選択`;
             if (selectedEl) selectedEl.textContent = `${count}曲・${itemCount}項目`;
+            renderPlaylistPickerTray(songIds);
             const saveBtn = document.getElementById('playlist-picker-save');
             if (saveBtn) saveBtn.textContent = count > 0 ? `保存（${count}曲）` : '保存';
         }
@@ -5813,8 +5965,12 @@
 
             const btnLyrics = document.getElementById('p-btn-lyrics');
             if (btnLyrics) btnLyrics.addEventListener('click', toggleLyricsPanel);
+            document.getElementById('player-tab-lyrics')?.addEventListener('click', () => {
+                if (!lyricsPanelOpen) toggleLyricsPanel();
+                else setPlayerBottomTab('lyrics');
+            });
+            document.getElementById('player-tab-queue')?.addEventListener('click', () => setPlayerBottomTab('queue'));
 
-            document.getElementById('playlist-create-btn').addEventListener('click', () => openPlaylistPicker('create'));
             document.getElementById('playlist-import-btn').addEventListener('click', () => openPlaylistShareModal('import'));
             document.getElementById('playlist-back-btn').addEventListener('click', () => {
                 showPlaylistSelectionView();
@@ -5842,6 +5998,29 @@
             document.getElementById('playlist-picker-selected-only').addEventListener('click', () => {
                 playlistPickerSelectedOnly = !playlistPickerSelectedOnly;
                 syncPlaylistPickerToolbar();
+                renderPlaylistPickerList();
+            });
+            document.getElementById('playlist-picker-sort-key').addEventListener('change', (e) => {
+                playlistPickerFilter.sortKey = e.target.value;
+                renderPlaylistPickerList();
+            });
+            document.getElementById('playlist-picker-sort-order').addEventListener('click', () => {
+                playlistPickerFilter.sortOrder =
+                    playlistPickerFilter.sortOrder === 'asc' ? 'desc' : 'asc';
+                buildPlaylistPickerFilters();
+                renderPlaylistPickerList();
+            });
+            document.getElementById('playlist-picker-filter-clear').addEventListener('click', () => {
+                Core.resetFilterState(playlistPickerFilter);
+                playlistPickerSearchTerm = '';
+                const search = document.getElementById('playlist-picker-search-input');
+                if (search) search.value = '';
+                buildPlaylistPickerFilters();
+                syncPlaylistPickerToolbar();
+                renderPlaylistPickerList();
+            });
+            document.getElementById('playlist-picker-clear-all').addEventListener('click', () => {
+                playlistPickerSelectedIds = new Set();
                 renderPlaylistPickerList();
             });
 
@@ -6672,6 +6851,17 @@
             ensureLyricsSyncLoop();
         }
 
+        function setPlayerBottomTab(tab) {
+            const bottom = uiRef('player-bottom');
+            if (bottom) bottom.dataset.tab = tab;
+            [['player-tab-lyrics', 'lyrics'], ['player-tab-queue', 'queue']].forEach(([id, name]) => {
+                const btn = uiRef(id);
+                if (!btn) return;
+                btn.classList.toggle('active', tab === name);
+                btn.setAttribute('aria-selected', tab === name ? 'true' : 'false');
+            });
+        }
+
         function toggleLyricsPanel() {
             lyricsPanelOpen = !lyricsPanelOpen;
             const panel = uiRef('p-lyrics-panel');
@@ -6683,6 +6873,7 @@
                 button.title = lyricsPanelOpen ? '歌詞 (オン)' : '歌詞 (オフ)';
             }
             if (lyricsPanelOpen) {
+                setPlayerBottomTab('lyrics');
                 if (!playerLyricsView && panel) {
                     playerLyricsView = createLyricsView('player', panel, () => {
                         const target = playerLyricsTarget();

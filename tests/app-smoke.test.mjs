@@ -633,7 +633,9 @@ test('smoke: settings Escape returns home with controls restored', async () => {
 test('smoke: playlist create/save and share v3 import', async () => {
     const app = await bootApp();
     app.byId('menu-view-player').click();
-    app.byId('playlist-create-btn').click();
+    // Single create entry: the dashed card (the old header button was a duplicate).
+    assert.equal(app.byId('playlist-create-btn'), null);
+    app.byId('playlist-card-grid').querySelectorAll('.playlist-new-card')[0].click();
     assert.ok(app.byId('playlist-picker-modal').classList.contains('show'));
     app.byId('playlist-name-input').value = 'テストリスト';
     const firstItem = app.byId('playlist-picker-list').querySelectorAll('.playlist-picker-item')[0];
@@ -1133,4 +1135,49 @@ test('smoke: persistent navigation is never made inert', () => {
         'closed modals should be fully hidden, not just transparent');
     assert.ok(css.includes('.app-toast.show'),
         'toast should let clicks pass through except its button');
+});
+
+test('smoke: picker sticky toolbar/footer are opaque over scrolling rows', () => {
+    // At rgba(...,0.94) the song titles scrolling under the sticky
+    // picker toolbar ghosted through around the count badge, and the
+    // sticky footer overlapped the list end. Keep both bars opaque
+    // (tinted gradient, no backdrop-filter) with the flex gap covered
+    // and tail padding so the last rows clear the footer.
+    const css = fs.readFileSync(path.join(repoDir, 'css/redesign.css'), 'utf8');
+    const toolbar = css.match(/\.playlist-picker-toolbar \{([^}]*)\}/s)[1];
+    const footer = css.match(/\.playlist-picker-footer,\n\.playlist-share-footer \{([^}]*)\}/s)[1];
+    assert.ok(!/background:[^;]*rgba\(/.test(toolbar), 'picker toolbar must not be translucent');
+    assert.ok(!/background:[^;]*rgba\(/.test(footer), 'picker footer must not be translucent');
+    assert.ok(css.includes('box-shadow: 0 14px 0 #f2f7ff'),
+        'toolbar should paint over the gap below it');
+    assert.ok(css.includes('box-shadow: 0 -14px 0 #f2f7ff'),
+        'footer should paint over the gap above it');
+    assert.ok(css.includes('.playlist-picker-list {\n    padding-bottom: 28px;'),
+        'picker list should keep its tail clear of the sticky footer');
+});
+
+
+test('smoke: picker browse redesign and player-bottom lyrics placement', () => {
+    const css = fs.readFileSync(path.join(repoDir, 'css/redesign.css'), 'utf8');
+    // Browse by category/unit/character/sort via the shared filter engine.
+    for (const id of ['playlist-picker-written-chips', 'playlist-picker-unit-chips',
+        'playlist-picker-char-chips', 'playlist-picker-sort-key',
+        'playlist-picker-selected-tray', 'playlist-picker-clear-all']) {
+        assert.ok(indexHtml.includes(id), `picker should include ${id}`);
+    }
+    assert.ok(indexHtml.includes('Core.filterAndSortMusics(musics, playlistPickerFilter)'),
+        'picker should reuse the shared filter/sort engine');
+    assert.ok(indexHtml.includes('renderPlaylistPickerTray'),
+        'selection should stay visible in a tray while browsing');
+    // Lyrics panel sits below the player hero beside the playlist
+    // (mock player-bottom), tab-switched on mobile.
+    assert.ok(indexHtml.includes('class="player-bottom" id="player-bottom"'),
+        'player should have a bottom panel row');
+    assert.ok(css.includes('.player-bottom {'), 'player-bottom should be a two-column grid');
+    assert.ok(css.includes('.player-bottom-tabs'), 'mobile should tab-switch lyrics/playlist');
+    const bottomAt = indexHtml.indexOf('id="player-bottom"');
+    const lyricsAt = indexHtml.indexOf('id="p-lyrics-panel"');
+    const listAt = indexHtml.indexOf('id="player-music-list"');
+    assert.ok(bottomAt < lyricsAt && lyricsAt < listAt,
+        'lyrics panel should precede the playlist inside player-bottom');
 });
