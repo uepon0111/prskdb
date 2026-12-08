@@ -447,18 +447,28 @@ test('watchdog does nothing while paused, but recovers a frozen position even wh
     assert.equal(engine.checkStall(ctx.now), false);
 });
 
-test('prefetch targets predetermined next track, muted, never played, survives pause', () => {
+test('prefetch loads three tracks ahead, muted, never played, survives pause', () => {
     const { engine, preloaders } = makeEngine();
-    engine.setQueue(entries(3), 0, { autoplay: true, userInitiated: true });
-    assert.equal(preloaders.length, 1);
-    assert.equal(preloaders[0].src, 'https://example.invalid/1.mp3');
-    assert.equal(preloaders[0].muted, true);
-    assert.equal(preloaders[0].preload, 'auto');
-    assert.equal(preloaders[0].playCalls, 0);
+    engine.setQueue(entries(6), 0, { autoplay: true, userInitiated: true });
+    assert.deepEqual(preloaders.map((p) => p.src), [
+        'https://example.invalid/1.mp3',
+        'https://example.invalid/2.mp3',
+        'https://example.invalid/3.mp3',
+    ]);
+    for (const p of preloaders) {
+        assert.equal(p.muted, true);
+        assert.equal(p.preload, 'auto');
+        assert.equal(p.playCalls, 0);
+    }
     engine.pause();
-    assert.equal(preloaders[0].src, 'https://example.invalid/1.mp3');
+    assert.deepEqual(preloaders.map((p) => p.src), [
+        'https://example.invalid/1.mp3',
+        'https://example.invalid/2.mp3',
+        'https://example.invalid/3.mp3',
+    ]);
     engine.setRepeatMode('one');
-    assert.equal(preloaders[0].src, ''); // repeat-one: nothing to prefetch
+    // Repeat-one advances to the current track: nothing to prefetch.
+    assert.ok(preloaders.every((p) => p.src === ''));
 });
 
 test('prefetch follows shuffle next track', () => {
@@ -743,4 +753,151 @@ test('early resume recovery does not fire when playback progresses', () => {
     ctx.advanceNow(6000);
     assert.equal(engine.checkStall(ctx.now), false);
     assert.equal(audio.loadCalls, 0);
+});
+
+/* ------------------------------------------- fallback source + preload */
+
+function fallbackEntries(count) {
+    return entries(count).map((entry, i) => ({
+        ...entry,
+        fallbackUrl: `https://fallback.invalid/${i}.mp3`,
+        artworkFallbackUrl: `https://fallback.invalid/${i}.webp`,
+    }));
+}
+
+function preloaderFor(preloaders, src) {
+    const found = preloaders.filter((p) => p.src === src);
+    assert.equal(found.length, 1, `preloader for ${src}`);
+    return found[0];
+}
+
+function failPreload(preloaders, index) {
+    preloaderFor(preloaders, `https://example.invalid/${index}.mp3`).emit('error');
+    preloaderFor(preloaders, `https://fallback.invalid/${index}.mp3`).emit('error');
+}
+
+test('preload wraps around in repeat-all and is empty in repeat-one', () => {
+    const a = makeEngine({ repeatMode: 'all' });
+    a.engine.setQueue(entries(4), 2, { autoplay: true, userInitiated: true });
+    assert.deepEqual(a.preloaders.map((p) => p.src), [
+        'https://example.invalid/3.mp3',
+        'https://example.invalid/0.mp3',
+        'https://example.invalid/1.mp3',
+    ]);
+
+    const b = makeEngine({ repeatMode: 'one' });
+    b.engine.setQueue(entries(4), 0, { autoplay: true, userInitiated: true });
+    assert.equal(b.preloaders.length, 0);
+});
+
+test('preload primary failure retargets fallback; both failing skips the track', () => {
+    const { engine, audio, preloaders, events, notices } = makeEngine();
+    engine.setQueue(fallbackEntries(6), 0, { autoplay: true, userInitiated: true });
+
+    // Track 1 primary preload fails -> same slot now loads the fallback.
+    preloaderFor(preloaders, 'https://example.invalid/1.mp3').emit('error');
+    assert.ok(preloaders.some((p) => p.src === 'https://fallback.invalid/1.mp3'));
+
+    // Fallback also fails -> track 1 is known-unavailable and the window
+    // extends to track 4 to keep three playable tracks preloaded.
+    preloaderFor(preloaders, 'https://fallback.invalid/1.mp3').emit('error');
+    assert.ok(preloaders.some((p) => p.src === 'https://example.invalid/4.mp3'));
+    assert.deepEqual(engine.peekUpcomingEntries(3).map((e) => e.key),
+        ['track-2', 'track-3', 'track-4']);
+
+    audio.ended = true;
+    audio.paused = true;
+    audio.emit('ended');
+    // Track 1 is skipped synchronously without ever becoming current
+    // (so no track event, hence no speech announcement for it).
+    assert.equal(engine.currentEntry.key, 'track-2');
+    assert.equal(audio.src, 'https://example.invalid/2.mp3');
+    const trackKeys = events.filter((e) => e.type === 'track').map((e) => e.detail.entry.key);
+    assert.deepEqual(trackKeys, ['track-0', 'track-2']);
+    assert.equal(notices.filter((n) => n.code === 'consecutive-skips').length, 0);
+    assert.equal(engine.state.consecutiveSkips, 1);
+});
+
+test('three consecutive unavailable tracks notify once', () => {
+    const { engine, audio, preloaders, notices } = makeEngine();
+    engine.setQueue(fallbackEntries(8), 0, { autoplay: true, userInitiated: true });
+    failPreload(preloaders, 1);
+    failPreload(preloaders, 2);
+    failPreload(preloaders, 3);
+
+    audio.ended = true;
+    audio.paused = true;
+    audio.emit('ended');
+    assert.equal(engine.currentEntry.key, 'track-4');
+    const skipNotices = notices.filter((n) => n.code === 'consecutive-skips');
+    assert.equal(skipNotices.length, 1);
+    assert.equal(skipNotices[0].detail.consecutiveSkips, 3);
+
+    // Successful playback resets the streak.
+    audio.emit('playing');
+    assert.equal(engine.state.consecutiveSkips, 0);
+});
+
+test('current track primary failure switches to fallback preserving position', async () => {
+    const ctx = makeEngine();
+    const { engine, audio } = ctx;
+    engine.setQueue(fallbackEntries(3), 0, { autoplay: true, userInitiated: true });
+    audio.currentTime = 42;
+    audio.error = { code: 2 };
+    audio.emit('error');
+    assert.equal(engine.currentEntry.key, 'track-0');
+    assert.equal(audio.src, 'https://fallback.invalid/0.mp3');
+    assert.equal(engine.state.currentSource, 'fallback');
+    audio.emit('loadedmetadata');
+    assert.equal(audio.currentTime, 42);
+    audio.emit('playing');
+    assert.equal(engine.state.status, 'playing');
+
+    // A later mid-track failure retries the fallback once, then skips.
+    ctx.advanceNow(1000);
+    audio.emit('error');
+    assert.equal(engine.currentEntry.key, 'track-0');
+    assert.equal(audio.src, 'https://fallback.invalid/0.mp3');
+    ctx.advanceNow(1000);
+    audio.emit('error');
+    await tick();
+    assert.equal(engine.currentEntry.key, 'track-1');
+});
+
+test('current track failing on both sources skips to next track', async () => {
+    const ctx = makeEngine();
+    const { engine, audio, notices } = ctx;
+    engine.setQueue(fallbackEntries(3), 0, { autoplay: true, userInitiated: true });
+    audio.error = { code: 4 };
+    audio.emit('error'); // primary fails -> fallback attempt
+    assert.equal(audio.src, 'https://fallback.invalid/0.mp3');
+    ctx.advanceNow(1000);
+    audio.emit('error'); // fallback fails -> skip
+    await tick();
+    assert.equal(engine.currentEntry.key, 'track-1');
+    assert.ok(notices.some((n) => n.code === 'track-failed-skip'));
+});
+
+test('manual next skips unavailable; prev explicitly retries it from primary', () => {
+    const { engine, audio, preloaders } = makeEngine();
+    engine.setQueue(fallbackEntries(5), 0, { autoplay: true, userInitiated: true });
+    failPreload(preloaders, 1);
+    engine.next({ auto: false, userInitiated: true });
+    assert.equal(engine.currentEntry.key, 'track-2');
+    audio.currentTime = 0;
+    engine.prev({ userInitiated: true });
+    assert.equal(engine.currentEntry.key, 'track-1');
+    assert.equal(audio.src, 'https://example.invalid/1.mp3');
+});
+
+test('known primary failure starts the track on the fallback source', () => {
+    const { engine, audio, preloaders } = makeEngine();
+    engine.setQueue(fallbackEntries(4), 0, { autoplay: true, userInitiated: true });
+    preloaderFor(preloaders, 'https://example.invalid/1.mp3').emit('error');
+    audio.ended = true;
+    audio.paused = true;
+    audio.emit('ended');
+    assert.equal(engine.currentEntry.key, 'track-1');
+    assert.equal(audio.src, 'https://fallback.invalid/1.mp3');
+    assert.equal(engine.state.currentSource, 'fallback');
 });

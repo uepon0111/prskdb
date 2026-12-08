@@ -123,6 +123,41 @@ test('URL builders and safe video URL', () => {
     assert.equal(core.safeVideoUrl('javascript:alert(1)'), null);
 });
 
+test('Uni fallback URL builders and image fallback chain', () => {
+    const primary = 'https://storage.sekai.best/sekai-jp-assets';
+    const uni = 'https://assets.unipjsk.com';
+    assert.equal(core.uniJacketUrl(uni, 7, 'ph'),
+        uni + '/startapp/music/jacket/jacket_s_007/jacket_s_007.webp');
+    assert.equal(core.uniJacketUrl(uni, 'x', 'ph'), 'ph');
+    assert.equal(core.uniCharacterImageUrl(uni, 21),
+        uni + '/startapp/character/character_sd_l/chr_sp_21.png');
+    assert.equal(core.uniAudioUrl(uni, { assetbundleName: '0001_01' }),
+        uni + '/ondemand/music/long/0001_01/0001_01.mp3');
+    assert.equal(core.uniAudioUrl(uni, null), '');
+
+    // Jacket: primary webp -> Uni webp -> Uni png -> primary retry -> null
+    let url = primary + '/music/jacket/jacket_s_797/jacket_s_797.webp';
+    url = core.nextImageFallbackUrl(url, primary, uni, 123);
+    assert.equal(url, uni + '/startapp/music/jacket/jacket_s_797/jacket_s_797.webp');
+    url = core.nextImageFallbackUrl(url, primary, uni, 123);
+    assert.equal(url, uni + '/startapp/music/jacket/jacket_s_797/jacket_s_797.png');
+    url = core.nextImageFallbackUrl(url, primary, uni, 123);
+    assert.equal(url, primary + '/music/jacket/jacket_s_797/jacket_s_797.webp?t=123');
+    assert.equal(core.nextImageFallbackUrl(url, primary, uni, 124), null);
+
+    // Character: primary webp -> Uni png -> primary retry -> null
+    url = primary + '/character/character_sd_l/chr_sp_21.webp';
+    url = core.nextImageFallbackUrl(url, primary, uni, 5);
+    assert.equal(url, uni + '/startapp/character/character_sd_l/chr_sp_21.png');
+    url = core.nextImageFallbackUrl(url, primary, uni, 5);
+    assert.equal(url, primary + '/character/character_sd_l/chr_sp_21.webp?t=5');
+    assert.equal(core.nextImageFallbackUrl(url, primary, uni, 6), null);
+
+    assert.equal(core.nextImageFallbackUrl('data:image/gif;base64,x', primary, uni, 1), null);
+    assert.equal(core.nextImageFallbackUrl('https://example.invalid/x.webp', primary, uni, 1), null);
+    assert.equal(core.nextImageFallbackUrl('', primary, uni, 1), null);
+});
+
 /* ------------------------------------------------------------- vocals */
 
 test('default vocal preference and character names', () => {

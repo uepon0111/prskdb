@@ -368,7 +368,7 @@ function makeFixtures() {
     };
 }
 
-async function bootApp({ storageSeed = {}, fixtures = makeFixtures() } = {}) {
+async function bootApp({ storageSeed = {}, fixtures = makeFixtures(), fetchOverride = null } = {}) {
     FakeAudio.instances = [];
     const body = new FakeElement('body');
     parseInto(body, bodyHtml);
@@ -438,6 +438,10 @@ async function bootApp({ storageSeed = {}, fixtures = makeFixtures() } = {}) {
         requestAnimationFrame: (cb) => { cb(); return 1; },
         confirm: () => true,
         fetch: async (url) => {
+            if (fetchOverride) {
+                const overridden = await fetchOverride(String(url), fixtures);
+                if (overridden) return overridden;
+            }
             const name = String(url).split('/').pop();
             if (!(name in fixtures)) return { ok: false, status: 404, json: async () => null };
             return { ok: true, status: 200, json: async () => fixtures[name] };
@@ -732,4 +736,58 @@ test('smoke: end-timing speech does not block track transition', async () => {
     audio.dispatch('ended'); // speech still "speaking"; transition must proceed
     assert.notEqual(audio.src, srcBefore);
     assert.equal(audio.playCalls, playsBefore + 1);
+});
+
+test('smoke: master data falls back to Uni when the primary source fails', async () => {
+    const app = await bootApp({
+        fetchOverride: async (url, fixtures) => {
+            if (url === 'https://jp-master.unipjsk.com/api/version') {
+                return { ok: true, status: 200, json: async () => ({ dataVersion: '9.9.9' }) };
+            }
+            if (url === 'https://jp-master.unipjsk.com/api/master/9.9.9/musics') {
+                return { ok: true, status: 200, json: async () => fixtures['musics.json'] };
+            }
+            if (url.endsWith('/musics.json')) {
+                return { ok: false, status: 404, json: async () => null };
+            }
+            return null;
+        },
+    });
+    assert.equal(app.byId('music-list').querySelectorAll('.music-item').length, 40);
+    // Recovered via fallback: no partial-data warning banner.
+    assert.ok(!app.document.body.textContent.includes('一部のデータが読み込めませんでした'));
+});
+
+test('smoke: jacket error chain goes primary -> Uni webp -> Uni png -> retry -> placeholder', async () => {
+    const app = await bootApp();
+    const img = app.byId('mini-jacket');
+    img.src = 'https://storage.sekai.best/sekai-jp-assets/music/jacket/jacket_s_001/jacket_s_001.webp';
+    app.sandbox.handleImageError(img);
+    assert.equal(img.src, 'https://assets.unipjsk.com/startapp/music/jacket/jacket_s_001/jacket_s_001.webp');
+    app.sandbox.handleImageError(img);
+    assert.equal(img.src, 'https://assets.unipjsk.com/startapp/music/jacket/jacket_s_001/jacket_s_001.png');
+    app.sandbox.handleImageError(img);
+    assert.match(img.src, /^https:\/\/storage\.sekai\.best\/sekai-jp-assets\/music\/jacket\/jacket_s_001\/jacket_s_001\.webp\?t=\d+$/);
+    app.sandbox.handleImageError(img);
+    assert.ok(img.src.startsWith('data:image/svg+xml'));
+});
+
+test('smoke: playback preloads three tracks ahead and audio falls back to Uni', async () => {
+    const app = await bootApp();
+    app.byId('menu-view-player').click();
+    app.byId('playlist-card-grid').querySelectorAll('.primary-btn')[0].click(); // 全曲
+    app.byId('player-music-list').querySelectorAll('.music-item')[0].click();
+    await app.tick();
+
+    const audio = app.audio();
+    assert.ok(audio.src.includes('storage.sekai.best'));
+    const preloaders = FakeAudio.instances.filter((a) => a.muted && a.src);
+    assert.equal(preloaders.length, 3);
+    assert.ok(preloaders.every((p) => p.src.includes('storage.sekai.best')));
+    assert.ok(preloaders.every((p) => p.playCalls === 0));
+
+    // Primary audio failure switches the current track to the Uni source.
+    audio.dispatch('error');
+    await app.tick();
+    assert.ok(audio.src.startsWith('https://assets.unipjsk.com/ondemand/music/long/'));
 });

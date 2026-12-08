@@ -2272,32 +2272,32 @@
     <script src="./js/app-core.js"></script>
     <script src="./js/playback-engine.js"></script>
     <script>
+        const DB_BASE = 'https://sekai-world.github.io/sekai-master-db-diff';
+        const ASSET_BASE = 'https://storage.sekai.best/sekai-jp-assets';
+        // Alternative source (Uni PJSK Viewer), used only when the primary
+        // source cannot serve master data, jackets, character images or audio.
+        const UNI_MASTER_BASE = 'https://jp-master.unipjsk.com';
+        const UNI_ASSET_BASE = 'https://assets.unipjsk.com';
+
         function handleImageError(img) {
-            // A data: URI can never be "retried" over the network; go straight to
-            // the visible placeholder instead of looping on it.
-            const isDataUri = String(img.src || '').startsWith('data:');
-            if (!img.dataset.retried && !isDataUri) {
-                img.dataset.retried = 'true';
-                try {
-                    const url = new URL(img.src, window.location.href);
-                    url.searchParams.set('t', Date.now());
-                    img.src = url.toString();
-                } catch (e) {
-                    img.dataset.retried = 'true';
-                    img.onerror = null;
-                    img.src = JACKET_PLACEHOLDER_SVG;
-                }
+            // Chain: primary -> Uni fallback -> primary cache-buster retry
+            // -> visible placeholder. A data: URI can never be retried over
+            // the network, so it goes straight to the placeholder instead
+            // of looping on it.
+            const core = window.AppCore || {};
+            const next = typeof core.nextImageFallbackUrl === 'function'
+                ? core.nextImageFallbackUrl(img.src, ASSET_BASE, UNI_ASSET_BASE, Date.now())
+                : null;
+            if (next) {
+                img.src = next;
             } else {
-                // Single retry already spent (or the src was a data URI): show a
-                // visible "no jacket" placeholder instead of the transparent GIF,
-                // so a genuinely missing asset (e.g. id 797) does not look broken.
+                // Chain exhausted: show a visible "no jacket" placeholder
+                // instead of the transparent GIF, so a genuinely missing
+                // asset does not look broken.
                 img.onerror = null;
                 img.src = JACKET_PLACEHOLDER_SVG;
             }
         }
-
-        const DB_BASE = 'https://sekai-world.github.io/sekai-master-db-diff';
-        const ASSET_BASE = 'https://storage.sekai.best/sekai-jp-assets';
 
         // Transparent 1px GIF (used as the neutral image placeholder).
         const TRANSPARENT_GIF = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
@@ -2357,6 +2357,9 @@
         const getCharacterImageUrl = (characterId) => Core.characterImageUrl
             ? Core.characterImageUrl(ASSET_BASE, characterId) : '';
         const getAudioBaseUrl = (vocal) => Core.audioUrl ? Core.audioUrl(ASSET_BASE, vocal) : '';
+        const getUniJacketUrl = (id) => Core.uniJacketUrl
+            ? Core.uniJacketUrl(UNI_ASSET_BASE, id, TRANSPARENT_GIF) : TRANSPARENT_GIF;
+        const getUniAudioUrl = (vocal) => Core.uniAudioUrl ? Core.uniAudioUrl(UNI_ASSET_BASE, vocal) : '';
         const normalizeDefaultVocalPref = Core.normalizeDefaultVocalPref ||
             ((value) => value === 'virtual_singer' ? 'virtual_singer' : 'sekai');
         const makePlaylistTrackKey = Core.makeTrackKey ||
@@ -3677,6 +3680,7 @@
         function toggleShuffle() {
             isShuffle = !isShuffle;
             if (playbackEngine) playbackEngine.setShuffle(isShuffle);
+            preloadUpcomingJackets();
             saveGlobalPlaybackSettings();
             updateRepeatShuffleUI();
         }
@@ -3690,6 +3694,7 @@
                 repeatMode = 'all';
             }
             if (playbackEngine) playbackEngine.setRepeatMode(repeatMode);
+            preloadUpcomingJackets();
             saveGlobalPlaybackSettings();
             updateRepeatShuffleUI();
         }
@@ -3795,18 +3800,47 @@
                     throw lastError;
                 };
                 const isObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
+                // [key, primary file, element validator, Uni master name]
                 const FILES = [
-                    ['musics', 'musics.json', (v) => isObject(v) && v.id != null && typeof v.title === 'string'],
-                    ['difficulties', 'musicDifficulties.json', (v) => isObject(v) && v.musicId != null && typeof v.musicDifficulty === 'string'],
-                    ['vocals', 'musicVocals.json', (v) => isObject(v) && v.musicId != null && typeof v.assetbundleName === 'string' && (v.characters == null || Array.isArray(v.characters))],
-                    ['gameChars', 'gameCharacters.json', (v) => isObject(v) && v.id != null],
-                    ['outsideChars', 'outsideCharacters.json', (v) => isObject(v) && v.id != null],
-                    ['tags', 'musicTags.json', (v) => isObject(v) && v.musicId != null && v.musicTag != null],
-                    ['originals', 'musicOriginals.json', (v) => isObject(v) && v.musicId != null && typeof v.videoLink === 'string']
+                    ['musics', 'musics.json', (v) => isObject(v) && v.id != null && typeof v.title === 'string', 'musics'],
+                    ['difficulties', 'musicDifficulties.json', (v) => isObject(v) && v.musicId != null && typeof v.musicDifficulty === 'string', 'musicDifficulties'],
+                    ['vocals', 'musicVocals.json', (v) => isObject(v) && v.musicId != null && typeof v.assetbundleName === 'string' && (v.characters == null || Array.isArray(v.characters)), 'musicVocals'],
+                    ['gameChars', 'gameCharacters.json', (v) => isObject(v) && v.id != null, 'gameCharacters'],
+                    ['outsideChars', 'outsideCharacters.json', (v) => isObject(v) && v.id != null, 'outsideCharacters'],
+                    ['tags', 'musicTags.json', (v) => isObject(v) && v.musicId != null && v.musicTag != null, 'musicTags'],
+                    ['originals', 'musicOriginals.json', (v) => isObject(v) && v.musicId != null && typeof v.videoLink === 'string', 'musicOriginals']
                 ];
-                const results = await Promise.allSettled(
+                const primaryResults = await Promise.allSettled(
                     FILES.map(([, file]) => fetchJson(`${DB_BASE}/${file}`))
                 );
+                // Files that could not be fetched from the primary source at
+                // all are retried against the Uni master data. A primary
+                // response that merely contains some invalid elements keeps
+                // the historical filtering behaviour instead of being
+                // replaced wholesale (avoids mixing data versions).
+                const needsFallback = primaryResults.map(
+                    (r) => r.status !== 'fulfilled' || !Array.isArray(r.value));
+                let uniResults = null;
+                if (needsFallback.some(Boolean)) {
+                    try {
+                        const version = await fetchJson(`${UNI_MASTER_BASE}/api/version`);
+                        const dataVersion = version && typeof version.dataVersion === 'string'
+                            ? version.dataVersion : '';
+                        if (dataVersion) {
+                            uniResults = await Promise.allSettled(FILES.map(([, , , uniName], i) =>
+                                needsFallback[i]
+                                    ? fetchJson(`${UNI_MASTER_BASE}/api/master/${encodeURIComponent(dataVersion)}/${uniName}`)
+                                    : Promise.resolve(null)));
+                        }
+                    } catch (e) {
+                        console.warn('Uni fallback master data unavailable:', e);
+                    }
+                }
+                const results = primaryResults.map((r, i) => {
+                    const uni = uniResults && uniResults[i];
+                    return needsFallback[i] && uni && uni.status === 'fulfilled' && Array.isArray(uni.value)
+                        ? uni : r;
+                });
                 const failedFiles = [];
                 const values = results.map((r, i) => {
                     const [, file, validate] = FILES[i];
@@ -5453,12 +5487,51 @@
                 title: String(music.title || ''),
                 artist: getVocalDisplayName(vocal),
                 album: 'Sekai Music DB',
+                fallbackUrl: getUniAudioUrl(vocal),
                 artworkUrl: getJacketUrl(music.id),
+                artworkFallbackUrl: getUniJacketUrl(music.id),
                 musicId: music.id,
                 vocalKey: String(vocal.assetbundleName || ''),
                 playlistId: playlistId ?? null,
                 payload: { music, vocal }
             };
+        }
+
+        // Warm the jacket cache for the current track and the next three
+        // playable tracks, following the same primary -> Uni fallback chain
+        // as visible images. If the Uni jacket is the one that loads, the
+        // entry artwork (Media Session) is updated to match.
+        let upcomingJacketImages = [];
+        function preloadUpcomingJackets() {
+            if (!playbackEngine || typeof playbackEngine.peekUpcomingEntries !== 'function') return;
+            const entries = [];
+            if (playbackEngine.currentEntry) entries.push(playbackEngine.currentEntry);
+            playbackEngine.peekUpcomingEntries(3).forEach((entry) => {
+                if (!entries.includes(entry)) entries.push(entry);
+            });
+            upcomingJacketImages = entries.map((entry) => {
+                const img = document.createElement('img');
+                img.onload = () => {
+                    if (String(img.src || '').startsWith(UNI_ASSET_BASE) &&
+                        entry.artworkUrl !== img.src) {
+                        entry.artworkUrl = img.src;
+                        entry.artworkType = img.src.endsWith('.png') ? 'image/png' : 'image/webp';
+                        if (playbackEngine.currentEntry === entry &&
+                            typeof playbackEngine.refreshMetadata === 'function') {
+                            playbackEngine.refreshMetadata();
+                        }
+                    }
+                };
+                img.onerror = () => {
+                    const next = typeof Core.nextImageFallbackUrl === 'function'
+                        ? Core.nextImageFallbackUrl(img.src, ASSET_BASE, UNI_ASSET_BASE, Date.now())
+                        : null;
+                    if (next) img.src = next;
+                    else img.onerror = null;
+                };
+                img.src = entry.artworkUrl;
+                return img;
+            });
         }
 
         function buildQueueEntries(playlist) {
@@ -5605,9 +5678,12 @@
             });
         }
 
-        function handleEngineNotice(code) {
+        function handleEngineNotice(code, detail = {}) {
             if (code === 'blocked') {
                 showToast('自動再生がブロックされました。再生ボタンを押してください。');
+            } else if (code === 'consecutive-skips') {
+                const count = Number(detail.consecutiveSkips) || 3;
+                showToast(`取得できない曲が続いたため、${count}曲をスキップしました。`);
             } else if (code === 'track-failed-skip') {
                 showToast('音声の読み込みに失敗したため、次の曲へ進みます。');
             } else if (code === 'all-failed') {
@@ -5632,6 +5708,7 @@
                     cancelSpeechJob(true);
                 }
                 updatePlayerPageInfo();
+                preloadUpcomingJackets();
                 syncPlaybackUI();
                 updatePositionUI(true);
                 return;
