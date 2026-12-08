@@ -3,8 +3,9 @@
  *
  * Design invariants (see docs/playback-design.md):
  * - Exactly one audible <audio> element is reused for every track and view.
- *   The optional preloader element is muted and is never played; it only
- *   warms the HTTP cache for the already-determined next track.
+ *   Optional preloader elements (up to three tracks ahead) are muted and
+ *   are never played; they only warm the HTTP cache and probe whether the
+ *   upcoming tracks are fetchable from the primary or fallback source.
  * - Track transitions are synchronous: in the `ended` handler (and in user
  *   gesture handlers) we assign `audio.src` and call `audio.play()` before
  *   any metadata, DOM, persistence or speech work happens. Nothing waits
@@ -32,6 +33,8 @@
     // before the synchronous play() avoids that state. If a resume still
     // shows no progress shortly afterwards, recover once early instead of
     // waiting for the full stall timeout.
+    var PRELOAD_AHEAD = 3;
+    var SKIP_NOTICE_THRESHOLD = 3;
     var RESUME_RELOAD_PAUSE_MS = 30000;
     var RESUME_CHECK_MS = 5000;
     var MAX_RESUME_RECOVERIES = 1;
@@ -135,8 +138,20 @@
         try { this.audio.preload = 'auto'; } catch (e) { /* ignore */ }
         try { this.audio.playsInline = true; } catch (e) { /* ignore */ }
 
-        this._preloader = null;
-        this._preloaderUrl = '';
+        this._preloadAhead = Number.isFinite(options.preloadAhead)
+            ? Math.max(0, Math.trunc(options.preloadAhead))
+            : PRELOAD_AHEAD;
+        this._preloadAssignments = [];
+        this._updatingPrefetch = false;
+        this._prefetchUpdatePending = false;
+        // Per-queue-index fetch state for the primary/fallback sources:
+        // index -> { primary: 'unknown'|'ready'|'failed', fallback: ... }
+        this._sourceState = new Map();
+        this._currentSource = 'primary';
+        this._attemptSources = ['primary'];
+        this._attemptIndex = 0;
+        this._consecutiveSkips = 0;
+        this._skipNoticeSent = false;
 
         this.intent = 'idle';   // idle | playing | paused
         this.status = 'idle';   // idle | loading | playing | paused | buffering | blocked | ended | error
@@ -211,7 +226,9 @@
                 repeatMode: this.repeatMode,
                 generation: this.generation,
                 activationId: this.activationId,
-                consecutiveFailures: this._consecutiveFailures
+                consecutiveFailures: this._consecutiveFailures,
+                consecutiveSkips: this._consecutiveSkips,
+                currentSource: this._currentSource
             };
         }
     });
@@ -231,6 +248,87 @@
         try {
             this._onNotice(code, detail || {});
         } catch (e) { /* ignore */ }
+    };
+
+    /* ----------------------------------------------------- source state */
+
+    PlaybackEngine.prototype._sourceStateFor = function (index) {
+        var state = this._sourceState.get(index);
+        if (!state) {
+            state = { primary: 'unknown', fallback: 'unknown' };
+            this._sourceState.set(index, state);
+        }
+        return state;
+    };
+
+    PlaybackEngine.prototype._entrySourceUrl = function (entry, source) {
+        if (!entry) return '';
+        return source === 'fallback' ? (entry.fallbackUrl || '') : (entry.url || '');
+    };
+
+    // Record a source outcome for an entry and for any duplicate queue
+    // entries pointing at the same URL (same track listed twice).
+    PlaybackEngine.prototype._markSource = function (index, source, outcome) {
+        var entry = this.queue[index];
+        var url = this._entrySourceUrl(entry, source);
+        for (var i = 0; i < this.queue.length; i++) {
+            if (i === index || (url && this._entrySourceUrl(this.queue[i], source) === url)) {
+                this._sourceStateFor(i)[source] = outcome;
+            }
+        }
+    };
+
+    PlaybackEngine.prototype._isEntryUnavailable = function (index) {
+        var entry = this.queue[index];
+        if (!entry) return true;
+        var state = this._sourceStateFor(index);
+        if (state.primary !== 'failed') return false;
+        return !entry.fallbackUrl || state.fallback === 'failed';
+    };
+
+    PlaybackEngine.prototype._chooseSource = function (index, entry) {
+        var state = this._sourceStateFor(index);
+        if (state.primary !== 'failed') return 'primary';
+        if (entry && entry.fallbackUrl && state.fallback !== 'failed') return 'fallback';
+        return 'primary';
+    };
+
+    // Ordered source attempts for one activation of the current entry.
+    // With a usable fallback the sequence is primary -> fallback (or just
+    // fallback when the primary is already known to fail); without one it
+    // keeps the historical same-URL single retry.
+    PlaybackEngine.prototype._beginAttempts = function (index, entry, chosen) {
+        var state = this._sourceStateFor(index);
+        var attempts = [chosen];
+        if (chosen === 'primary') {
+            if (entry && entry.fallbackUrl && state.fallback !== 'failed') {
+                attempts.push('fallback');
+            } else {
+                attempts.push('primary');
+            }
+        } else if (state.primary !== 'failed') {
+            attempts.push('primary');
+        }
+        this._attemptSources = attempts;
+        this._attemptIndex = 0;
+        this._currentSource = chosen;
+    };
+
+    PlaybackEngine.prototype._noteSkips = function (count) {
+        if (!count || count <= 0) return;
+        this._consecutiveSkips += count;
+        if (this._consecutiveSkips >= SKIP_NOTICE_THRESHOLD && !this._skipNoticeSent) {
+            this._skipNoticeSent = true;
+            this._notice('consecutive-skips', {
+                entry: this.currentEntry,
+                consecutiveSkips: this._consecutiveSkips
+            });
+        }
+    };
+
+    PlaybackEngine.prototype._resetSkipStreak = function () {
+        this._consecutiveSkips = 0;
+        this._skipNoticeSent = false;
     };
 
     PlaybackEngine.prototype._snapshot = function () {
@@ -288,6 +386,9 @@
         if (filteredStart < 0) return false;
 
         this.queue = filtered;
+        // A new snapshot starts with fresh fetch knowledge and skip streak.
+        this._sourceState = new Map();
+        this._resetSkipStreak();
         this.sourcePlaylistId = opts.sourcePlaylistId != null ? opts.sourcePlaylistId : null;
         this.order = buildOrder(filtered.length, filteredStart, this.shuffle, this._rng);
         var orderPos = this.order.indexOf(filteredStart);
@@ -312,13 +413,74 @@
         });
     };
 
+    /*
+     * Upcoming playable positions in automatic-advance order, skipping
+     * entries already known to be unfetchable from both sources. Repeat-one
+     * advances to the current track, so there is nothing upcoming.
+     */
+    PlaybackEngine.prototype._upcomingPositions = function (limit) {
+        var result = [];
+        if (this.repeatMode === 'one' || this.order.length === 0) return result;
+        var seen = new Set();
+        var pos = this.orderPos;
+        for (var step = 0; step < this.order.length && result.length < limit; step++) {
+            pos = nextOrderPosition(pos, this.order.length, this.repeatMode, true);
+            if (pos < 0) break;
+            var index = this.order[pos];
+            if (index === this.currentIndex || seen.has(index)) break;
+            seen.add(index);
+            if (this._isEntryUnavailable(index)) continue;
+            result.push({ pos: pos, index: index, entry: this.queue[index] });
+        }
+        return result;
+    };
+
+    PlaybackEngine.prototype.peekUpcomingEntries = function (count) {
+        var limit = Number.isFinite(count) ? Math.max(0, Math.trunc(count)) : this._preloadAhead;
+        return this._upcomingPositions(limit).map(function (item) { return item.entry; });
+    };
+
     PlaybackEngine.prototype.peekNextEntry = function (opts) {
         var auto = !opts || opts.auto !== false;
-        var pos = nextOrderPosition(this.orderPos, this.order.length, this.repeatMode, auto);
-        if (pos < 0) return null;
-        if (auto && this.repeatMode === 'one') return null; // nothing to prefetch
-        var index = this.order[pos];
-        return this.queue[index] || null;
+        if (!auto) {
+            var pos = nextOrderPosition(this.orderPos, this.order.length, this.repeatMode, false);
+            if (pos < 0) return null;
+            return this.queue[this.order[pos]] || null;
+        }
+        var upcoming = this.peekUpcomingEntries(1);
+        return upcoming.length ? upcoming[0] : null;
+    };
+
+    /*
+     * Find the next position to activate, synchronously skipping entries
+     * known to be unfetchable. Returns { pos, skipped } or null when no
+     * playable position remains (skipped still reports how many known-bad
+     * entries were passed). allowSelfWrap permits wrapping back to the
+     * current entry when it is the only playable one (repeat-all).
+     */
+    PlaybackEngine.prototype._findNextPlayable = function (auto, allowSelfWrap) {
+        var skipped = 0;
+        var seen = new Set();
+        var pos = this.orderPos;
+        for (var step = 0; step < this.order.length; step++) {
+            pos = nextOrderPosition(pos, this.order.length, this.repeatMode, auto);
+            if (pos < 0) return { pos: -1, skipped: skipped };
+            if (seen.has(pos)) return { pos: -1, skipped: skipped };
+            seen.add(pos);
+            var index = this.order[pos];
+            if (index === this.currentIndex) {
+                if (allowSelfWrap && !this._isEntryUnavailable(index)) {
+                    return { pos: pos, skipped: skipped };
+                }
+                return { pos: -1, skipped: skipped };
+            }
+            if (this._isEntryUnavailable(index)) {
+                skipped++;
+                continue;
+            }
+            return { pos: pos, skipped: skipped };
+        }
+        return { pos: -1, skipped: skipped };
     };
 
     PlaybackEngine.prototype._activate = function (orderPos, opts) {
@@ -348,13 +510,19 @@
         this.intent = opts.autoplay ? 'playing' : 'paused';
         this.status = opts.autoplay ? 'loading' : 'paused';
 
+        // Source choice is a pure lookup of already-known fetch state;
+        // it never waits on the network.
+        var source = this._chooseSource(this.currentIndex, entry);
+        this._beginAttempts(this.currentIndex, entry, source);
+        var url = this._entrySourceUrl(entry, source);
+
         /*
          * Critical section: src assignment and play() happen synchronously,
          * before metadata/UI/speech/persistence work below. Do not insert
          * awaits, timers or DOM work above this point.
          */
-        if (this.audio.src !== entry.url) {
-            this.audio.src = entry.url;
+        if (this.audio.src !== url) {
+            this.audio.src = url;
             if (startAt > 0) {
                 try { this.audio.currentTime = clampSeekTarget(startAt, this.audio.duration); } catch (e) { /* pendingSeek covers it */ }
             }
@@ -439,11 +607,20 @@
             return true;
         }
         var wasEnded = this.audio.ended || this.status === 'ended';
-        if (this.status === 'error' || this.status === 'blocked') {
+        var retryFromError = this.status === 'error';
+        if (retryFromError || this.status === 'blocked') {
             // An explicit user retry starts with a fresh failure budget.
+            // After a source error it also re-tries the primary source;
+            // after an autoplay block the chosen source is kept as-is.
             this._retryCount = 0;
             this._consecutiveFailures = 0;
             this._stallRecoveries = 0;
+            if (retryFromError) {
+                this._sourceState.delete(this.currentIndex);
+                this._beginAttempts(this.currentIndex, entry, 'primary');
+            }
+        } else if (wasEnded) {
+            this._beginAttempts(this.currentIndex, entry, this._currentSource);
         }
         var now = this._now();
         var pausedForMs = this._pausedAt == null ? null : now - this._pausedAt;
@@ -478,8 +655,17 @@
             this._resumeCheck.baselinePosition = startAt;
             try { this.audio.currentTime = clampSeekTarget(startAt, this.audio.duration); } catch (e) { /* ignore */ }
         }
-        if (!this.audio.src && entry.url) {
-            this.audio.src = entry.url;
+        var currentUrl = this._entrySourceUrl(entry, this._currentSource);
+        if (retryFromError && currentUrl && this.audio.src !== currentUrl) {
+            this.audio.src = currentUrl;
+            if (resumePosition > 0) {
+                this._pendingSeek = resumePosition;
+                try {
+                    this.audio.currentTime = clampSeekTarget(resumePosition, this.audio.duration);
+                } catch (e) { /* pendingSeek applies on loadedmetadata */ }
+            }
+        } else if (!this.audio.src && currentUrl) {
+            this.audio.src = currentUrl;
         } else if (reloadBeforeResume) {
             this._pendingSeek = resumePosition > 0 ? resumePosition : this._pendingSeek;
             try {
@@ -535,6 +721,8 @@
             this.currentIndex = -1;
             this.sourcePlaylistId = null;
             this._pendingSeek = null;
+            this._sourceState = new Map();
+            this._resetSkipStreak();
             this._clearPrefetch();
             try {
                 if (typeof this.audio.removeAttribute === 'function') {
@@ -575,16 +763,21 @@
         if (auto && this.repeatMode === 'one') {
             return this._restartCurrent('repeat-one');
         }
-        var pos = nextOrderPosition(this.orderPos, this.order.length, this.repeatMode, auto);
-        if (pos < 0) {
+        // Known-unfetchable entries are skipped synchronously; they never
+        // become the current track, so no UI/speech work runs for them.
+        var found = this._findNextPlayable(auto, true);
+        if (found.pos < 0) {
+            this._noteSkips(found.skipped);
             this._finishQueue();
             return false;
         }
-        return this._activate(pos, {
+        var activated = this._activate(found.pos, {
             autoplay: true,
             userInitiated: !!opts.userInitiated,
             reason: auto ? 'auto-next' : 'manual-next'
         });
+        if (activated) this._noteSkips(found.skipped);
+        return activated;
     };
 
     PlaybackEngine.prototype.prev = function (opts) {
@@ -597,6 +790,9 @@
             return true;
         }
         if (this.orderPos > 0) {
+            // Explicit user navigation retries the entry from the primary
+            // source even if preloading previously marked it unavailable.
+            this._sourceState.delete(this.order[this.orderPos - 1]);
             return this._activate(this.orderPos - 1, {
                 autoplay: true,
                 userInitiated: !!opts.userInitiated,
@@ -604,6 +800,7 @@
             });
         }
         if (this.repeatMode === 'all' && this.order.length > 1) {
+            this._sourceState.delete(this.order[this.order.length - 1]);
             return this._activate(this.order.length - 1, {
                 autoplay: true,
                 userInitiated: !!opts.userInitiated,
@@ -623,12 +820,16 @@
         var generation = this.generation;
         this._retryCount = 0;
         this._stallRecoveries = 0;
+        this._beginAttempts(this.currentIndex, entry, this._currentSource);
         var startAt = Math.max(0, Number(this._getStartOffset(entry)) || 0);
         this._pendingSeek = startAt > 0 ? startAt : null;
         this._lastProgressAt = this._now();
         this._lastProgressPosition = startAt;
         this.intent = 'playing';
         this.status = 'loading';
+        if (!this.audio.src) {
+            this.audio.src = this._entrySourceUrl(entry, this._currentSource);
+        }
         try { this.audio.currentTime = clampSeekTarget(startAt, this.audio.duration); } catch (e) { /* ignore */ }
         this._callPlay(generation);
         this._syncAfterPlay();
@@ -721,52 +922,156 @@
     };
 
     /* --------------------------------------------------------- prefetch */
+    /*
+     * Up to `preloadAhead` upcoming playable tracks are preloaded with
+     * muted elements that are never played. A preload error records that
+     * source as failed and immediately re-targets the slot at the fallback
+     * source; when both sources fail the entry is known-unavailable and
+     * transitions skip it. Each assignment owns a fresh element so events
+     * from a discarded load can never be attributed to a new target.
+     */
 
-    PlaybackEngine.prototype._ensurePreloader = function () {
-        if (this._preloader) return this._preloader;
-        var preloader = null;
+    PlaybackEngine.prototype._createPreloadElement = function () {
+        var el = null;
         if (this._createPreloader) {
-            try { preloader = this._createPreloader(); } catch (e) { preloader = null; }
+            try { el = this._createPreloader(); } catch (e) { el = null; }
         } else if (typeof global.Audio === 'function') {
-            try { preloader = new global.Audio(); } catch (e) { preloader = null; }
+            try { el = new global.Audio(); } catch (e) { el = null; }
         }
-        if (!preloader) return null;
-        try { preloader.muted = true; } catch (e) { /* ignore */ }
-        try { preloader.preload = 'auto'; } catch (e) { /* ignore */ }
-        try { preloader.playsInline = true; } catch (e) { /* ignore */ }
-        this._preloader = preloader;
-        return preloader;
+        if (!el) return null;
+        try { el.muted = true; } catch (e) { /* ignore */ }
+        try { el.preload = 'auto'; } catch (e) { /* ignore */ }
+        try { el.playsInline = true; } catch (e) { /* ignore */ }
+        return el;
     };
 
-    PlaybackEngine.prototype._clearPrefetch = function () {
-        this._preloaderUrl = '';
-        if (!this._preloader) return;
-        try { this._preloader.pause(); } catch (e) { /* ignore */ }
+    PlaybackEngine.prototype._releasePreloadAssignment = function (assignment) {
+        assignment.active = false;
+        var el = assignment.el;
+        if (el && typeof el.removeEventListener === 'function') {
+            el.removeEventListener('error', assignment.onError);
+            el.removeEventListener('canplay', assignment.onReady);
+            el.removeEventListener('loadedmetadata', assignment.onReady);
+        }
+        if (!el) return;
+        try { el.pause(); } catch (e) { /* ignore */ }
         try {
-            if (typeof this._preloader.removeAttribute === 'function') {
-                this._preloader.removeAttribute('src');
+            if (typeof el.removeAttribute === 'function') {
+                el.removeAttribute('src');
             } else {
-                this._preloader.src = '';
+                el.src = '';
             }
-            if (typeof this._preloader.load === 'function') this._preloader.load();
+            if (typeof el.load === 'function') el.load();
         } catch (e) { /* ignore */ }
     };
 
+    PlaybackEngine.prototype._clearPrefetch = function () {
+        var assignments = this._preloadAssignments;
+        this._preloadAssignments = [];
+        for (var i = 0; i < assignments.length; i++) {
+            this._releasePreloadAssignment(assignments[i]);
+        }
+    };
+
+    PlaybackEngine.prototype._startPreloadAssignment = function (item, source, url) {
+        var el = this._createPreloadElement();
+        if (!el) return null;
+        var self = this;
+        var assignment = {
+            el: el,
+            index: item.index,
+            source: source,
+            url: url,
+            active: true,
+            onError: null,
+            onReady: null
+        };
+        assignment.onError = function () {
+            if (!assignment.active) return;
+            assignment.active = false;
+            self._preloadAssignments = self._preloadAssignments.filter(function (a) {
+                return a !== assignment;
+            });
+            self._releasePreloadAssignment(assignment);
+            self._markSource(assignment.index, assignment.source, 'failed');
+            // Recompute the window: the same entry now targets its
+            // fallback source, or drops out as known-unavailable and the
+            // next playable track enters the window.
+            self._updatePrefetch();
+        };
+        assignment.onReady = function () {
+            if (!assignment.active) return;
+            self._markSource(assignment.index, assignment.source, 'ready');
+        };
+        if (typeof el.addEventListener === 'function') {
+            el.addEventListener('error', assignment.onError);
+            el.addEventListener('canplay', assignment.onReady);
+            el.addEventListener('loadedmetadata', assignment.onReady);
+        }
+        try {
+            el.src = url;
+            if (typeof el.load === 'function') el.load();
+        } catch (e) { /* prefetch is best-effort only */ }
+        return assignment;
+    };
+
     PlaybackEngine.prototype._updatePrefetch = function () {
-        var next = this.peekNextEntry({ auto: true });
-        var current = this.currentEntry;
-        if (!next || !next.url || (current && next.url === current.url)) {
-            this._clearPrefetch();
+        if (this._updatingPrefetch) {
+            this._prefetchUpdatePending = true;
             return;
         }
-        if (next.url === this._preloaderUrl) return;
-        var preloader = this._ensurePreloader();
-        if (!preloader) return;
-        this._preloaderUrl = next.url;
+        this._updatingPrefetch = true;
         try {
-            preloader.src = next.url;
-            if (typeof preloader.load === 'function') preloader.load();
-        } catch (e) { /* prefetch is best-effort only */ }
+            do {
+                this._prefetchUpdatePending = false;
+                this._updatePrefetchOnce();
+            } while (this._prefetchUpdatePending);
+        } finally {
+            this._updatingPrefetch = false;
+        }
+    };
+
+    PlaybackEngine.prototype._updatePrefetchOnce = function () {
+        var desired = [];
+        if (this._preloadAhead > 0 && this.currentEntry) {
+            var currentUrl = this._entrySourceUrl(this.currentEntry, this._currentSource);
+            var seenUrls = new Set();
+            var upcoming = this._upcomingPositions(this.order.length);
+            for (var i = 0; i < upcoming.length && desired.length < this._preloadAhead; i++) {
+                var item = upcoming[i];
+                var source = this._chooseSource(item.index, item.entry);
+                var url = this._entrySourceUrl(item.entry, source);
+                if (!url || url === currentUrl || seenUrls.has(url)) continue;
+                seenUrls.add(url);
+                desired.push({ index: item.index, entry: item.entry, source: source, url: url });
+            }
+        }
+
+        var kept = [];
+        var assignments = this._preloadAssignments;
+        this._preloadAssignments = [];
+        for (var a = 0; a < assignments.length; a++) {
+            var assignment = assignments[a];
+            var stillDesired = desired.some(function (d) {
+                return d.index === assignment.index && d.url === assignment.url;
+            });
+            if (stillDesired && assignment.active) {
+                kept.push(assignment);
+            } else {
+                this._releasePreloadAssignment(assignment);
+            }
+        }
+        this._preloadAssignments = kept;
+
+        for (var d = 0; d < desired.length; d++) {
+            var want = desired[d];
+            var exists = kept.some(function (k) {
+                return k.index === want.index && k.url === want.url;
+            });
+            if (exists) continue;
+            var started = this._startPreloadAssignment(want, want.source, want.url);
+            if (started) this._preloadAssignments.push(started);
+        }
     };
 
     /* ----------------------------------------------------- media session */
@@ -824,6 +1129,12 @@
                 artwork: artwork
             });
         } catch (e) { /* metadata must never block playback */ }
+    };
+
+    // Re-publish Media Session metadata (e.g. after the UI learned that
+    // the primary artwork URL is broken and switched to the fallback).
+    PlaybackEngine.prototype.refreshMetadata = function () {
+        this._updateMetadata();
     };
 
     PlaybackEngine.prototype._syncPlaybackState = function () {
@@ -949,7 +1260,6 @@
             return true;
         }
 
-        this._retryCount = Math.max(this._retryCount, 1);
         this._handleFailure({ name: 'StallError' }, this.generation);
         return true;
     };
@@ -976,8 +1286,16 @@
             return;
         }
 
-        if (this._retryCount < 1) {
+        var entry = this.currentEntry;
+        this._markSource(this.currentIndex, this._currentSource, 'failed');
+
+        if (this._attemptIndex + 1 < this._attemptSources.length) {
+            // Next attempt: the fallback source when one is usable,
+            // otherwise the historical same-URL reload. Position and
+            // play() stay synchronous within this handler.
+            this._attemptIndex++;
             this._retryCount++;
+            this._currentSource = this._attemptSources[this._attemptIndex];
             this.generation++;
             var retryGeneration = this.generation;
             var position = isFiniteNumber(this.audio.currentTime) ? this.audio.currentTime : 0;
@@ -986,44 +1304,52 @@
             this._lastProgressPosition = position;
             this.status = 'loading';
             this._suppressErrorUntil = this._now() + 250;
+            var url = this._entrySourceUrl(entry, this._currentSource);
             try {
-                if (typeof this.audio.load === 'function') this.audio.load();
+                if (url && this.audio.src !== url) {
+                    this.audio.src = url;
+                } else if (typeof this.audio.load === 'function') {
+                    /* Same URL, no cache-buster: range/cache behaviour is preserved. */
+                    this.audio.load();
+                }
             } catch (e) { /* ignore */ }
             if (position > 0) {
                 try {
                     this.audio.currentTime = clampSeekTarget(position, this.audio.duration);
                 } catch (e) { /* pendingSeek applies on loadedmetadata */ }
             }
-            /* Same URL, no cache-buster: range/cache behaviour is preserved. */
             this._callPlay(retryGeneration);
             this._syncPlaybackState();
             this._syncWatchdog();
-            this._emit('state', { retry: this._retryCount });
+            this._emit('state', { retry: this._retryCount, source: this._currentSource });
             return;
         }
 
         this._consecutiveFailures++;
         var failureCap = Math.min(this.queue.length, MAX_CONSECUTIVE_FAILURES);
-        var pos = nextOrderPosition(this.orderPos, this.order.length, this.repeatMode, false);
-        if (this.repeatMode !== 'all' && pos === 0 && this.order.length > 1) pos = -1;
-        var canSkip = pos >= 0 && pos !== this.orderPos;
+        // Failure advance moves to another track even in repeat-one.
+        var found = this._findNextPlayable(false, false);
 
-        if (this._consecutiveFailures >= failureCap || !canSkip) {
+        if (this._consecutiveFailures >= failureCap || found.pos < 0) {
+            this._consecutiveSkips += 1 + found.skipped;
             this.intent = 'paused';
             this.status = 'error';
             try { this.audio.pause(); } catch (e) { /* ignore */ }
             this._suppressErrorUntil = this._now() + 250;
             this._syncPlaybackState();
             this._syncWatchdog();
-            this._notice('all-failed', { entry: this.currentEntry });
+            this._notice('all-failed', { entry: entry });
             this._emit('state', {});
             this.persistNow();
             return;
         }
 
-        this._notice('track-failed-skip', { entry: this.currentEntry });
+        this._notice('track-failed-skip', {
+            entry: entry,
+            consecutiveSkips: this._consecutiveSkips + 1 + found.skipped
+        });
         this._suppressErrorUntil = this._now() + 250;
-        this._activate(pos, {
+        this._activate(found.pos, {
             autoplay: true,
             userInitiated: false,
             reason: 'error-skip'
@@ -1032,6 +1358,7 @@
          * error event from the failed track is not blamed on the new one.
          * The new track's own play() rejection still reports real failures. */
         this._suppressErrorUntil = this._now() + 250;
+        this._noteSkips(1 + found.skipped);
     };
 
     /* ------------------------------------------------------ audio events */
@@ -1057,6 +1384,12 @@
         this._consecutiveFailures = 0;
         this._retryCount = 0;
         this._stallRecoveries = 0;
+        this._resetSkipStreak();
+        this._markSource(this.currentIndex, this._currentSource, 'ready');
+        // A track that actually played earns a fresh attempt sequence for
+        // a later mid-track failure (fallback if usable, else one retry).
+        this._beginAttempts(this.currentIndex, this.currentEntry, this._currentSource);
+        if (this._attemptSources.length === 1) this._attemptSources.push(this._currentSource);
         this._pausedAt = null;
         this._resumeCheck = null;
         this._lastProgressAt = this._now();
@@ -1111,6 +1444,7 @@
         if (!this.currentEntry) return;
         if (this.intent !== 'playing') {
             if (this.status === 'paused' || this.status === 'loading') {
+                this._markSource(this.currentIndex, this._currentSource, 'failed');
                 this.status = 'error';
                 this._syncPlaybackState();
                 this._emit('state', {});

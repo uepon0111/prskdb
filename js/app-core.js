@@ -97,6 +97,61 @@
         return assetBase + '/music/long/' + encoded + '/' + encoded + '.mp3';
     }
 
+    /* ------------------------------------------- Uni fallback asset URLs */
+    // Alternative source (Uni PJSK Viewer assets) used only when the
+    // primary asset server cannot serve a jacket / character image /
+    // audio file. Paths mirror the Uni frontend's own URL rules.
+
+    function uniJacketUrl(assetBase, id, placeholder) {
+        var numericId = Number(id);
+        if (!Number.isFinite(numericId) || numericId <= 0) return placeholder;
+        var pad = String(Math.trunc(numericId)).padStart(3, '0');
+        return assetBase + '/startapp/music/jacket/jacket_s_' + pad +
+            '/jacket_s_' + pad + '.webp';
+    }
+
+    function uniCharacterImageUrl(assetBase, characterId) {
+        // Uni serves character images as PNG only (no WebP variant).
+        return assetBase + '/startapp/character/character_sd_l/chr_sp_' +
+            encodeURIComponent(String(characterId == null ? '' : characterId)) + '.png';
+    }
+
+    function uniAudioUrl(assetBase, vocal) {
+        var name = vocal && vocal.assetbundleName ? String(vocal.assetbundleName).trim() : '';
+        if (!name) return '';
+        var encoded = encodeURIComponent(name);
+        return assetBase + '/ondemand/music/long/' + encoded + '/' + encoded + '.mp3';
+    }
+
+    /*
+     * Next URL to try when an <img> fails to load, or null when the chain
+     * is exhausted (caller then shows the placeholder):
+     *   jacket:    primary webp -> Uni webp -> Uni png -> primary retry
+     *   character: primary webp -> Uni png -> primary retry
+     * The final primary retry carries a cache-buster so a transient
+     * primary failure still gets one more chance after the Uni detour.
+     */
+    function nextImageFallbackUrl(currentUrl, primaryBase, uniBase, nowMs) {
+        var url = String(currentUrl || '');
+        if (!url || url.indexOf('data:') === 0) return null;
+        var stamp = Number.isFinite(nowMs) ? Math.trunc(nowMs) : 0;
+        var m = url.match(/\/startapp\/music\/jacket\/(jacket_s_\d+)\/\1\.webp$/);
+        if (m) return uniBase + '/startapp/music/jacket/' + m[1] + '/' + m[1] + '.png';
+        m = url.match(/\/startapp\/music\/jacket\/(jacket_s_\d+)\/\1\.png$/);
+        if (m) {
+            return primaryBase + '/music/jacket/' + m[1] + '/' + m[1] + '.webp?t=' + stamp;
+        }
+        m = url.match(/\/music\/jacket\/(jacket_s_\d+)\/\1\.webp$/);
+        if (m) return uniBase + '/startapp/music/jacket/' + m[1] + '/' + m[1] + '.webp';
+        m = url.match(/\/startapp\/character\/character_sd_l\/(chr_sp_[^/.?]+)\.png$/);
+        if (m) {
+            return primaryBase + '/character/character_sd_l/' + m[1] + '.webp?t=' + stamp;
+        }
+        m = url.match(/\/character\/character_sd_l\/(chr_sp_[^/.?]+)\.webp$/);
+        if (m) return uniBase + '/startapp/character/character_sd_l/' + m[1] + '.png';
+        return null;
+    }
+
     var VIDEO_HOSTS = [
         'youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com',
         'youtu.be', 'youtube-nocookie.com', 'www.youtube-nocookie.com'
@@ -1503,6 +1558,10 @@
         jacketUrl: jacketUrl,
         characterImageUrl: characterImageUrl,
         audioUrl: audioUrl,
+        uniJacketUrl: uniJacketUrl,
+        uniCharacterImageUrl: uniCharacterImageUrl,
+        uniAudioUrl: uniAudioUrl,
+        nextImageFallbackUrl: nextImageFallbackUrl,
         safeVideoUrl: safeVideoUrl,
         normalizeDefaultVocalPref: normalizeDefaultVocalPref,
         defaultVocal: defaultVocal,
