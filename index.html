@@ -1879,7 +1879,7 @@
         }
 
     </style>
-    <link rel="stylesheet" href="./css/redesign.css?v=17">
+    <link rel="stylesheet" href="./css/redesign.css?v=18">
 </head>
 <body>
 
@@ -1900,7 +1900,7 @@
             </div>
             <div class="controls">
                 <span id="list-only-controls" style="display: none; gap: 8px; align-items: center;">
-                    <button class="icon-btn" id="btn-filter" title="絞り込み" aria-label="絞り込み"><span class="material-icons-round">filter_alt</span></button>
+                    <button class="icon-btn" id="btn-filter" title="絞り込み" aria-label="絞り込み" aria-expanded="false"><span class="material-icons-round">filter_alt</span></button>
                     <div style="width: 1px; height: 24px; background: var(--border-color); margin: 0 4px;"></div>
                     <button class="icon-btn" id="btn-layout-1" title="1列表示" aria-label="1列表示"><span class="material-icons-round">view_list</span></button>
                     <button class="icon-btn active" id="btn-layout-3" title="2列表示（PCでは3列）" aria-label="2列表示（PCでは3列）"><span class="material-icons-round">grid_view</span></button>
@@ -1908,7 +1908,7 @@
                 </span>
 
                 <span id="player-only-controls" style="display: none; gap: 8px; align-items: center;">
-                    <button class="icon-btn" id="p-btn-filter" title="絞り込み" aria-label="絞り込み"><span class="material-icons-round">filter_alt</span></button>
+                    <button class="icon-btn" id="p-btn-filter" title="絞り込み" aria-label="絞り込み" aria-expanded="false"><span class="material-icons-round">filter_alt</span></button>
                 </span>
                 
             </div>
@@ -1974,7 +1974,7 @@
                     <span class="material-icons-round">search</span>
                     <input type="text" id="search-input" placeholder="タイトル、読み方、クリエイターで検索" aria-label="楽曲を検索">
                 </div>
-                <button type="button" class="secondary-btn" id="library-filter-btn">
+                <button type="button" class="secondary-btn" id="library-filter-btn" aria-expanded="false">
                     <span class="material-icons-round">tune</span>絞り込み
                 </button>
             </div>
@@ -2022,13 +2022,13 @@
                 <div class="filter-section">
                     <div class="filter-title">並び替え</div>
                     <div class="sort-controls">
-                        <select id="sort-key">
+                        <select id="sort-key" aria-label="並び替え">
                             <option value="id">ID順</option>
                             <option value="title">タイトル（名前）順</option>
                             <option value="publishedAt" selected>公開日時順</option>
                             <option value="level">楽曲レベル順</option>
                         </select>
-                        <select id="sort-diff" style="display: none;">
+                        <select id="sort-diff" style="display: none;" aria-label="難易度">
                             <option value="easy" selected>Easy</option>
                             <option value="normal">Normal</option>
                             <option value="hard">Hard</option>
@@ -2084,7 +2084,7 @@
                     <div class="filter-search-large">
                         <div class="search-bar" id="player-search-bar">
                             <span class="material-icons-round">search</span>
-                            <input type="text" id="p-search-input" placeholder="リストを検索">
+                            <input type="text" id="p-search-input" placeholder="リストを検索" aria-label="再生リスト内を検索">
                         </div>
                     </div>
                 </div>
@@ -2128,7 +2128,7 @@
                 <div class="filter-section">
                     <div class="filter-title">並び替え</div>
                     <div class="sort-controls">
-                        <select id="p-sort-key">
+                        <select id="p-sort-key" aria-label="並び替え">
                             <option value="id">ID順</option>
                             <option value="title">タイトル（名前）順</option>
                             <option value="publishedAt" selected>公開日時順</option>
@@ -2228,7 +2228,7 @@
                 <h2>再生</h2>
                 <div class="setting-row">
                     <span>デフォルトボーカル優先</span>
-                    <select id="default-vocal-select">
+                    <select id="default-vocal-select" aria-label="デフォルトボーカル優先">
                         <option value="sekai" selected>セカイバージョン</option>
                         <option value="virtual_singer">バーチャルシンガー</option>
                     </select>
@@ -2236,7 +2236,7 @@
                 <div class="setting-row">
                     <span>無音部分のスキップ</span>
                     <label class="toggle-switch">
-                        <input type="checkbox" id="skip-toggle">
+                        <input type="checkbox" id="skip-toggle" aria-label="無音部分のスキップ">
                         <span class="slider"></span>
                     </label>
                 </div>
@@ -2264,7 +2264,7 @@
                         <small>楽曲情報を音声で読み上げます。</small>
                     </div>
                     <label class="toggle-switch">
-                        <input type="checkbox" id="speech-enabled-toggle">
+                        <input type="checkbox" id="speech-enabled-toggle" aria-label="読み上げ機能">
                         <span class="slider"></span>
                     </label>
                 </div>
@@ -2300,7 +2300,7 @@
                 <div class="setting-row">
                     <span>速度</span>
                     <div class="range-with-value">
-                        <input type="range" id="speech-rate-slider" min="0.75" max="1.25" step="0.05" value="1.0">
+                        <input type="range" id="speech-rate-slider" min="0.75" max="1.25" step="0.05" value="1.0" aria-label="読み上げ速度">
                         <span id="speech-rate-display">1x</span>
                     </div>
                 </div>
@@ -2396,12 +2396,12 @@
             <div class="modal-body">
                 <div id="playlist-name-block">
                     <div class="filter-title" style="margin-bottom: 6px;">再生リスト名</div>
-                    <input id="playlist-name-input" class="playlist-name-input" type="text" maxlength="80" autocomplete="off">
+                    <input id="playlist-name-input" class="playlist-name-input" type="text" maxlength="80" autocomplete="off" aria-label="再生リスト名">
                 </div>
                 <div class="playlist-picker-toolbar">
                     <div class="search-bar playlist-picker-search">
                         <span class="material-icons-round">search</span>
-                        <input type="text" id="playlist-picker-search-input" placeholder="タイトル、読み方、クリエイターで検索">
+                        <input type="text" id="playlist-picker-search-input" placeholder="タイトル、読み方、クリエイターで検索" aria-label="曲を検索">
                         <button type="button" class="playlist-picker-search-clear" id="playlist-picker-search-clear" aria-label="検索をクリア" hidden>
                             <span class="material-icons-round">close</span>
                         </button>
@@ -2493,10 +2493,10 @@
 
     <div id="app-toast" class="app-toast" role="status" aria-live="polite"></div>
 
-    <script src="./js/app-core.js?v=17"></script>
-    <script src="./js/playback-engine.js?v=17"></script>
-    <script src="./js/lyrics.js?v=17"></script>
-    <script src="./js/recommendations.js?v=17"></script>
+    <script src="./js/app-core.js?v=18"></script>
+    <script src="./js/playback-engine.js?v=18"></script>
+    <script src="./js/lyrics.js?v=18"></script>
+    <script src="./js/recommendations.js?v=18"></script>
     <script>
         const DB_BASE = 'https://sekai-world.github.io/sekai-master-db-diff';
         const ASSET_BASE = 'https://storage.sekai.best/sekai-jp-assets';
@@ -2616,7 +2616,8 @@
             element.addEventListener('keydown', (event) => {
                 if (event.key === 'Enter' || event.key === ' ') {
                     event.preventDefault();
-                    element.click();
+                    // Holding the key must not toggle repeatedly.
+                    if (!event.repeat) element.click();
                 }
             });
             return element;
@@ -2649,6 +2650,9 @@
                 );
                 if (target) {
                     requestAnimationFrame(() => {
+                        // The overlay may have closed (or another opened)
+                        // before this frame; never focus into a hidden one.
+                        if (!element.classList.contains('show')) return;
                         try { target.focus({ preventScroll: true }); } catch (e) { target.focus(); }
                     });
                 }
@@ -2667,7 +2671,25 @@
             element.setAttribute('aria-hidden', 'true');
         }
 
+        // Close a modal by tapping its backdrop, but only when the press
+        // both started and ended on the backdrop itself: dragging text
+        // selection out of the dialog must not dismiss it.
+        function bindOverlayDismiss(modal, close) {
+            if (!modal) return;
+            let pressStartedOnBackdrop = false;
+            modal.addEventListener('pointerdown', (e) => {
+                pressStartedOnBackdrop = e.target === modal;
+            });
+            modal.addEventListener('click', (e) => {
+                if (pressStartedOnBackdrop && e.target === modal) close();
+                pressStartedOnBackdrop = false;
+            });
+        }
+
         function initializeOverlays() {
+            document.querySelectorAll('.material-icons-round').forEach(icon => {
+                icon.setAttribute('aria-hidden', 'true');
+            });
             document.querySelectorAll('.modal-overlay').forEach((element) => {
                 if (!element.classList.contains('show')) {
                     element.setAttribute('inert', '');
@@ -2765,6 +2787,7 @@
         let playlistPickerMode = 'create';
         let playlistPickerTargetId = null;
         let playlistPickerSelectedIds = new Set();
+        let playlistPickerInitialOrder = [];
         let playlistPickerSearchTerm = '';
         let playlistPickerSelectedOnly = false;
         let playlistPickerReturnView = 'selection';
@@ -2779,6 +2802,7 @@
         let playlistShareExportPromise = null;
         let playlistShareExportToken = 0;
         let playlistShareImportInProgress = false;
+        let playlistShareImportToken = 0;
         let playingPlaylistId = null;
         let isShuffle = safeStorage.get(`${PLAYBACK_SETTINGS_STORAGE_KEY}:shuffle`) === 'true';
         let repeatMode = ['none', 'all', 'one'].includes(safeStorage.get(`${PLAYBACK_SETTINGS_STORAGE_KEY}:repeat`))
@@ -2865,13 +2889,30 @@
 
         function resetFilterDraft(filter) {
             Core.resetFilterState(filter.draft);
+            if (filter === listFilter) {
+                // The library search box applies as you type, so resetting
+                // must clear the applied search too; otherwise the list
+                // stays filtered while the box looks empty.
+                filter.active.searchTerm = '';
+                filter.active.searchOperator = 'and';
+                renderList();
+            }
             syncFilterPanelUI(filter);
         }
 
         function applyFilterDraft(filter, hooks = {}) {
             Core.copyFilterState(filter.active, filter.draft);
             if (hooks.beforeClose) hooks.beforeClose();
-            uiRef(filter.ids.panel).classList.remove('show');
+            const panel = uiRef(filter.ids.panel);
+            const focusInside = panel && panel.contains(document.activeElement);
+            panel.classList.remove('show');
+            if (focusInside) {
+                const toggle = filter === listFilter
+                    ? uiRef('library-filter-btn') : uiRef('p-btn-filter');
+                if (toggle) toggle.focus({ preventScroll: true });
+            }
+            [uiRef('library-filter-btn'), uiRef('btn-filter'), uiRef('p-btn-filter')]
+                .forEach(btn => { if (btn) btn.setAttribute('aria-expanded', 'false'); });
             if (hooks.afterClose) hooks.afterClose();
         }
 
@@ -2880,6 +2921,8 @@
             syncFilterPanelUI(filter);
             const panel = uiRef(filter.ids.panel);
             const opened = panel.classList.toggle('show');
+            [uiRef('library-filter-btn'), uiRef('btn-filter'), uiRef('p-btn-filter')]
+                .forEach(btn => { if (btn) btn.setAttribute('aria-expanded', opened ? 'true' : 'false'); });
             // The panel sits above the list, so opening it while scrolled
             // down would otherwise look like nothing happened.
             if (opened && typeof panel.getBoundingClientRect === 'function' &&
@@ -2919,7 +2962,7 @@
             const makeChip = (def, onClick) => {
                 const chip = document.createElement('div');
                 chip.className = 'chip';
-                chip.innerHTML = `<span class="material-icons-round">${def.icon}</span>${def.label}`;
+                chip.innerHTML = `<span class="material-icons-round" aria-hidden="true">${def.icon}</span>${def.label}`;
                 chip.onclick = onClick;
                 makeInteractiveElement(chip, def.label);
                 setPressed(chip, false);
@@ -2971,6 +3014,10 @@
                 operatorSelect.addEventListener('change', (e) => {
                     draft.searchOperator = ['and', 'or', 'nand', 'nor'].includes(e.target.value)
                         ? e.target.value : 'and';
+                    if (filter === listFilter) {
+                        listFilter.active.searchOperator = draft.searchOperator;
+                        scheduleLibrarySearchRender();
+                    }
                     sync();
                 });
             }
@@ -3180,7 +3227,10 @@
                         : [...new Set([...derivedSongIds, ...previousSongIds])];
                 }
             });
-            if (safeStorage.set(PLAYLIST_STORAGE_KEY, JSON.stringify(playlists))) return true;
+            if (safeStorage.set(PLAYLIST_STORAGE_KEY, JSON.stringify(playlists))) {
+                savePlaylistsFailureNotified = false;
+                return true;
+            }
             console.warn('savePlaylists: storage write failed');
             if (!savePlaylistsFailureNotified) {
                 savePlaylistsFailureNotified = true;
@@ -3348,6 +3398,7 @@
         }
 
         let deferredImageObserver = null;
+        const deferredImages = new Set();
         function deferImage(img, url) {
             if (typeof IntersectionObserver !== 'function') {
                 img.src = url;
@@ -3360,6 +3411,7 @@
                         if (!entry.isIntersecting) return;
                         const target = entry.target;
                         deferredImageObserver.unobserve(target);
+                        deferredImages.delete(target);
                         if (target.dataset.src) {
                             target.src = target.dataset.src;
                             delete target.dataset.src;
@@ -3367,6 +3419,16 @@
                     });
                 }, { root: null, rootMargin: '300px', threshold: 0 });
             }
+            // Re-rendered sections discard pending images before they
+            // intersect; prune those detached nodes so the observer does
+            // not retain them forever.
+            deferredImages.forEach(pending => {
+                if (!pending.isConnected) {
+                    deferredImageObserver.unobserve(pending);
+                    deferredImages.delete(pending);
+                }
+            });
+            deferredImages.add(img);
             deferredImageObserver.observe(img);
         }
 
@@ -3381,7 +3443,7 @@
             const mosaic = document.createElement('span');
             mosaic.className = className;
             if (songIds.length === 0) {
-                mosaic.innerHTML = '<span class="mosaic-fallback"><span class="material-icons-round">queue_music</span></span>';
+                mosaic.innerHTML = '<span class="mosaic-fallback"><span class="material-icons-round" aria-hidden="true">queue_music</span></span>';
             } else {
                 songIds.forEach(id => {
                     const img = document.createElement('img');
@@ -3423,7 +3485,7 @@
                 if (isPlaying) {
                     const playingBadge = document.createElement('span');
                     playingBadge.className = 'playlist-playing-badge';
-                    playingBadge.innerHTML = '<span class="material-icons-round">volume_up</span>再生中';
+                    playingBadge.innerHTML = '<span class="material-icons-round" aria-hidden="true">volume_up</span>再生中';
                     meta.appendChild(playingBadge);
                 }
                 text.append(title, meta);
@@ -3436,8 +3498,8 @@
                 });
                 const chevron = document.createElement('span');
                 chevron.className = 'playlist-card-chevron material-icons-round';
-                chevron.textContent = 'chevron_right';
                 chevron.setAttribute('aria-hidden', 'true');
+                chevron.textContent = 'chevron_right';
                 main.append(icon, text, chevron);
 
                 const actions = document.createElement('div');
@@ -3445,7 +3507,7 @@
                 const selectBtn = document.createElement('button');
                 selectBtn.type = 'button';
                 selectBtn.className = 'primary-btn';
-                selectBtn.innerHTML = '<span class="material-icons-round">play_arrow</span>選択';
+                selectBtn.innerHTML = '<span class="material-icons-round" aria-hidden="true">play_arrow</span>選択';
                 selectBtn.addEventListener('click', () => {
                     activePlaylistId = playlist.id;
                     showActivePlaylistView();
@@ -3457,17 +3519,17 @@
                     const editBtn = document.createElement('button');
                     editBtn.type = 'button';
                     editBtn.className = 'secondary-btn';
-                    editBtn.innerHTML = '<span class="material-icons-round">edit</span>編集';
+                    editBtn.innerHTML = '<span class="material-icons-round" aria-hidden="true">edit</span>編集';
                     editBtn.addEventListener('click', () => openPlaylistPicker('edit', playlist.id, 'selection'));
                     const shareBtn = document.createElement('button');
                     shareBtn.type = 'button';
                     shareBtn.className = 'secondary-btn';
-                    shareBtn.innerHTML = '<span class="material-icons-round">share</span>共有';
+                    shareBtn.innerHTML = '<span class="material-icons-round" aria-hidden="true">share</span>共有';
                     shareBtn.addEventListener('click', () => openPlaylistShareModal('export', playlist.id));
                     const deleteBtn = document.createElement('button');
                     deleteBtn.type = 'button';
                     deleteBtn.className = 'secondary-btn danger-btn';
-                    deleteBtn.innerHTML = '<span class="material-icons-round">delete</span>削除';
+                    deleteBtn.innerHTML = '<span class="material-icons-round" aria-hidden="true">delete</span>削除';
                     deleteBtn.addEventListener('click', () => deletePlaylist(playlist.id));
                     actions.append(editBtn, shareBtn, deleteBtn);
                 }
@@ -3504,7 +3566,7 @@
             const wasPlaying = playingPlaylistId === id;
             const wasActiveView = wasActive && document.getElementById('playlist-active-view')?.style.display !== 'none';
             playlists = playlists.filter(p => p.id !== id);
-            savePlaylists();
+            const saved = savePlaylists();
             if (wasPlaying) {
                 cancelSpeechJob(true);
                 if (playbackEngine) playbackEngine.stop({ clearQueue: true });
@@ -3513,7 +3575,7 @@
                 currentVocal = null;
             }
             if (wasActive) activePlaylistId = DEFAULT_PLAYLIST_ID;
-            showToast(`「${playlist.name}」を削除しました。`);
+            if (saved) showToast(`「${playlist.name}」を削除しました。`);
             if (wasActiveView) { showPlaylistSelectionView(); return; }
             renderPlaylistSelection();
         }
@@ -3537,11 +3599,13 @@
                 title.textContent = '新規再生リスト';
                 input.value = '';
                 playlistPickerSelectedIds = new Set();
+                playlistPickerInitialOrder = [];
                 block.style.display = 'block';
             } else {
                 title.textContent = '再生リストを編集';
                 input.value = target?.name || '';
                 playlistPickerSelectedIds = new Set(getPlaylistTrackKeys(target));
+                playlistPickerInitialOrder = [...playlistPickerSelectedIds];
                 block.style.display = target?.default ? 'none' : 'block';
             }
             const search = document.getElementById('playlist-picker-search-input');
@@ -3554,6 +3618,10 @@
         function closePlaylistPicker() {
             const modal = document.getElementById('playlist-picker-modal');
             if (!modal || !modal.classList.contains('show')) return;
+            if (playlistPickerRenderDebounceTimer) {
+                clearTimeout(playlistPickerRenderDebounceTimer);
+                playlistPickerRenderDebounceTimer = null;
+            }
             setOverlayOpen(modal, false);
             releaseBodyScroll();
         }
@@ -3615,6 +3683,7 @@
             songSelection.type = 'checkbox';
             songSelection.dataset.role = 'song-selection';
             songSelection.title = 'この曲のボーカルをすべて選択';
+            songSelection.setAttribute('aria-label', `${m.title}のボーカルをすべて選択`);
             songSelection.addEventListener('change', () => {
                 mVocals.forEach(v => {
                     const key = makePlaylistTrackKey(m.id, v.assetbundleName);
@@ -3817,7 +3886,7 @@
             }
 
             playlistPickerFilter.searchTerm = playlistPickerSearchTerm;
-            let visible = Core.filterAndSortMusics(musics, playlistPickerFilter);
+            let visible = Core.filterAndSortMusics(musics, playlistPickerFilter, filterResultCache);
             if (playlistPickerSelectedOnly) {
                 const selectedSongIds = new Set();
                 playlistPickerSelectedIds.forEach(key => {
@@ -3878,7 +3947,15 @@
         function getSelectedPlaylistTracks() {
             const tracks = [];
             const seen = new Set();
-            playlistPickerSelectedIds.forEach(key => {
+            // Editing: tracks that were already in the list keep their
+            // original positions even if unchecked and re-checked (the
+            // Set would otherwise move them to the end); newly added
+            // tracks follow in selection order.
+            const orderedKeys = [
+                ...playlistPickerInitialOrder.filter(key => playlistPickerSelectedIds.has(key)),
+                ...[...playlistPickerSelectedIds].filter(key => !playlistPickerInitialOrder.includes(key))
+            ];
+            orderedKeys.forEach(key => {
                 const parsed = parsePlaylistTrackKey(key);
                 if (!parsed) return;
                 const vocal = getVocalByKey(parsed.songId, parsed.vocalKey);
@@ -3903,7 +3980,7 @@
         function savePlaylistPicker() {
             const nameInput = document.getElementById('playlist-name-input');
             const name = (nameInput?.value || '').trim();
-            if (!name && playlistPickerMode === 'create') {
+            if (!name) {
                 showToast('再生リスト名を入力してください。');
                 nameInput?.focus();
                 return;
@@ -3919,10 +3996,10 @@
                     songIds,
                     tracks
                 }));
-                savePlaylists();
+                const saved = savePlaylists();
                 closePlaylistPicker();
                 renderPlaylistSelection();
-                showToast(`「${name}」を作成しました。`);
+                if (saved) showToast(`「${name}」を作成しました。`);
                 return;
             }
 
@@ -3931,12 +4008,12 @@
                 closePlaylistPicker();
                 return;
             }
-            target.name = name || target.name;
+            target.name = name;
             target.tracks = tracks;
             target.songIds = songIds;
-            savePlaylists();
+            const saved = savePlaylists();
             closePlaylistPicker();
-            showToast(`「${target.name}」を保存しました。`);
+            if (saved) showToast(`「${target.name}」を保存しました。`);
             if (playlistPickerReturnView === 'active' && activePlaylistId === target.id) {
                 // The playing queue is a snapshot: editing this list does not
                 // stop or reorder playback.
@@ -4030,6 +4107,9 @@
         function closePlaylistShareModal() {
             const modal = document.getElementById('playlist-share-modal');
             playlistShareExportToken++;
+            // Closing cancels a pending import/copy: its async completion
+            // must not add a playlist or overwrite the textarea afterwards.
+            playlistShareImportToken++;
             playlistShareExportPromise = null;
             if (modal && modal.classList.contains('show')) {
                 setOverlayOpen(modal, false);
@@ -4041,11 +4121,17 @@
         async function copyPlaylistShareCode() {
             const textarea = document.getElementById('playlist-share-textarea');
             if (!textarea) return;
+            const copyToken = playlistShareExportToken;
+            const stillExporting = () => copyToken === playlistShareExportToken &&
+                playlistShareMode === 'export' &&
+                document.getElementById('playlist-share-modal')?.classList.contains('show');
             if (!textarea.value && playlistShareExportPromise) {
                 try {
-                    textarea.value = await playlistShareExportPromise;
+                    const code = await playlistShareExportPromise;
+                    if (!stillExporting()) return;
+                    textarea.value = code;
                 } catch (e) {
-                    showToast('共有文字列を作成できませんでした。');
+                    if (stillExporting()) showToast('共有文字列を作成できませんでした。');
                     return;
                 }
             }
@@ -4080,10 +4166,12 @@
                 return;
             }
             playlistShareImportInProgress = true;
+            const importToken = ++playlistShareImportToken;
             try {
                 // Decode and validate fully before touching stored playlists:
                 // a truncated/corrupt/invalid code never imports partially.
                 const payload = await Core.decodePlaylistShareCode(rawInput);
+                if (importToken !== playlistShareImportToken) return;
 
                 const normalized = normalizeStoredPlaylist({
                     ...payload.playlist,
@@ -4108,13 +4196,13 @@
                 }).length;
 
                 playlists.push(normalized);
-                savePlaylists();
+                const saved = savePlaylists();
                 closePlaylistShareModal();
                 renderPlaylistSelection();
                 const missingMessage = missingCount > 0
                     ? `\n${missingCount}曲は現在のデータベースに存在しない、または利用できるボーカル情報がないため除外されました。`
                     : '';
-                showToast(`「${normalized.name}」をインポートしました。${missingMessage}`);
+                if (saved) showToast(`「${normalized.name}」をインポートしました。${missingMessage}`);
             } catch (e) {
                 console.error('Playlist import failed:', e);
                 showToast(shareImportErrorMessage(e));
@@ -4124,11 +4212,16 @@
         }
 
         function loadSpeechSettings() {
+            // Core may be missing if app-core.js failed to load; the top
+            // level must not throw before init() can show a failure screen.
+            const normalize = typeof Core.normalizeSpeechSettings === 'function'
+                ? Core.normalizeSpeechSettings
+                : () => ({ ...DEFAULT_SPEECH_SETTINGS, order: [...DEFAULT_SPEECH_SETTINGS.order] });
             try {
                 const raw = safeStorage.get('speechInfoSettings');
-                if (raw) return Core.normalizeSpeechSettings(JSON.parse(raw));
+                if (raw) return normalize(JSON.parse(raw));
             } catch (e) {}
-            return Core.normalizeSpeechSettings(null);
+            return normalize(null);
         }
 
         let speechInfoSettings = loadSpeechSettings();
@@ -4171,6 +4264,7 @@
                 else btn.classList.remove('active');
                 setPressed(btn, isActive);
                 btn.title = titleText;
+                btn.setAttribute('aria-label', titleText);
             });
             [repeatIcon].forEach(icon => {
                 if(icon) icon.textContent = iconText;
@@ -4224,7 +4318,12 @@
             btn.className = 'secondary-btn';
             btn.textContent = '再読み込み';
             btn.addEventListener('click', () => window.location.reload());
-            banner.append(text, btn);
+            const closeBtn = document.createElement('button');
+            closeBtn.type = 'button';
+            closeBtn.className = 'secondary-btn';
+            closeBtn.textContent = '閉じる';
+            closeBtn.addEventListener('click', () => banner.remove());
+            banner.append(text, btn, closeBtn);
             const anchor = document.getElementById('list-view-container');
             if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(banner, anchor);
             else document.querySelector('main')?.prepend(banner);
@@ -4459,7 +4558,7 @@
             renderSpeechOrder();
         }
 
-        function renderSpeechOrder() {
+        function renderSpeechOrder(focusKey, focusDirection) {
             const container = document.getElementById('speech-order-list');
             if (!container) return;
             container.innerHTML = '';
@@ -4481,8 +4580,10 @@
                 up.className = 'icon-btn';
                 up.title = '上へ';
                 up.setAttribute('aria-label', `${label.textContent}を上へ`);
-                up.innerHTML = '<span class="material-icons-round">keyboard_arrow_up</span>';
+                up.innerHTML = '<span class="material-icons-round" aria-hidden="true">keyboard_arrow_up</span>';
                 up.disabled = visibleIndex === 0;
+                up.dataset.speechKey = key;
+                up.dataset.speechDirection = '-1';
                 up.addEventListener('click', () => moveSpeechOrder(key, -1));
 
                 const down = document.createElement('button');
@@ -4490,8 +4591,10 @@
                 down.className = 'icon-btn';
                 down.title = '下へ';
                 down.setAttribute('aria-label', `${label.textContent}を下へ`);
-                down.innerHTML = '<span class="material-icons-round">keyboard_arrow_down</span>';
+                down.innerHTML = '<span class="material-icons-round" aria-hidden="true">keyboard_arrow_down</span>';
                 down.disabled = visibleIndex === enabledKeys.length - 1;
+                down.dataset.speechKey = key;
+                down.dataset.speechDirection = '1';
                 down.addEventListener('click', () => moveSpeechOrder(key, 1));
 
                 actions.appendChild(up);
@@ -4501,6 +4604,17 @@
                 container.appendChild(row);
             });
 
+            if (focusKey) {
+                // Rebuilding the list drops keyboard focus to <body>;
+                // restore it to the same item's button (or its pair when
+                // that direction just became disabled at an edge).
+                const wanted = container.querySelector(
+                    `button[data-speech-key="${focusKey}"][data-speech-direction="${focusDirection}"]`);
+                const fallback = container.querySelector(
+                    `button[data-speech-key="${focusKey}"]:not([disabled])`);
+                const target = wanted && !wanted.disabled ? wanted : fallback;
+                if (target) target.focus({ preventScroll: true });
+            }
             if (enabledKeys.length === 0) {
                 const empty = document.createElement('p');
                 empty.className = 'settings-help';
@@ -4526,7 +4640,7 @@
             [next[currentIndex], next[targetIndex]] = [next[targetIndex], next[currentIndex]];
             speechInfoSettings.order = next;
             saveSpeechSettings();
-            renderSpeechOrder();
+            renderSpeechOrder(key, direction < 0 ? -1 : 1);
             onSpeechSettingsChanged();
         }
 
@@ -5140,7 +5254,7 @@
         let recommendItems = [];
         let recommendIndex = 0;
         let recommendTimer = null;
-        let recommendPaused = false;
+        const recommendPauseReasons = new Set();
 
         function stopRecommendCarousel() {
             if (recommendTimer !== null) {
@@ -5155,7 +5269,8 @@
             if (typeof window.matchMedia === 'function' &&
                 window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
             recommendTimer = setInterval(() => {
-                if (recommendPaused || document.visibilityState !== 'visible') return;
+                if (recommendPauseReasons.size > 0 || document.visibilityState !== 'visible') return;
+                if (document.querySelector('.modal-overlay.show')) return;
                 if (uiRef('home-view-container')?.style.display === 'none') return;
                 showRecommendSlide(recommendIndex + 1);
             }, 6000);
@@ -5192,7 +5307,7 @@
         // that read as a one-frame hitch. Pre-rendered slides keep a
         // constant height (the tallest slide) and the transition is
         // opacity/transform only.
-        function buildRecommendCard(item) {
+        function buildRecommendCard(item, index = 0) {
             const music = item.music;
             const vocalName = getVocalDisplayName(item.vocal);
             const credits = [music.lyricist, music.composer, music.arranger]
@@ -5203,13 +5318,13 @@
             slide.className = 'recommend-slide';
             slide.innerHTML = `
                 <img class="jacket-bg" ${getImageAttributes(getJacketUrl(music.id), '', false)} aria-hidden="true">
-                <span class="music-art recommend-art"><img ${getImageAttributes(getJacketUrl(music.id), music.title, true)}></span>
+                <span class="music-art recommend-art"><img ${getImageAttributes(getJacketUrl(music.id), music.title, index === 0)}></span>
                 <div class="recommend-info">
-                    <span class="recommend-badge"><span class="material-icons-round" style="font-size:15px;">auto_awesome</span>おすすめ</span>
+                    <span class="recommend-badge"><span class="material-icons-round" aria-hidden="true" style="font-size:15px;">auto_awesome</span>おすすめ</span>
                     <div class="recommend-title" title="${escapeHTML(music.title)}">${escapeHTML(music.title)}</div>
                     <div class="recommend-meta">${escapeHTML(getTagName(music.id))}・歌唱: ${escapeHTML(vocalName)}${credits ? `<br>${escapeHTML(credits)}` : ''}</div>
                     <div class="recommend-actions">
-                        <button type="button" class="primary-btn" data-action="play"><span class="material-icons-round">play_arrow</span>再生</button>
+                        <button type="button" class="primary-btn" data-action="play"><span class="material-icons-round" aria-hidden="true">play_arrow</span>再生</button>
                         <button type="button" class="secondary-btn" data-action="detail">詳細</button>
                     </div>
                 </div>`;
@@ -5307,7 +5422,7 @@
             container.innerHTML = '';
             const stack = document.createElement('div');
             stack.className = 'recommend-stack';
-            recommendCards = recommendItems.map(item => buildRecommendCard(item));
+            recommendCards = recommendItems.map((item, i) => buildRecommendCard(item, i));
             recommendCards.forEach(card => stack.appendChild(card));
             container.appendChild(stack);
 
@@ -5336,7 +5451,7 @@
                 prev.type = 'button';
                 prev.className = 'icon-btn';
                 prev.setAttribute('aria-label', '前のおすすめ');
-                prev.innerHTML = '<span class="material-icons-round">chevron_left</span>';
+                prev.innerHTML = '<span class="material-icons-round" aria-hidden="true">chevron_left</span>';
                 prev.addEventListener('click', () => {
                     showRecommendSlide(recommendIndex - 1, { direction: -1 });
                     startRecommendCarousel();
@@ -5345,7 +5460,7 @@
                 next.type = 'button';
                 next.className = 'icon-btn';
                 next.setAttribute('aria-label', '次のおすすめ');
-                next.innerHTML = '<span class="material-icons-round">chevron_right</span>';
+                next.innerHTML = '<span class="material-icons-round" aria-hidden="true">chevron_right</span>';
                 next.addEventListener('click', () => {
                     showRecommendSlide(recommendIndex + 1, { direction: 1 });
                     startRecommendCarousel();
@@ -5355,17 +5470,21 @@
                 stack.appendChild(controls);
             }
 
-            const pauseCarousel = () => { recommendPaused = true; };
-            const resumeCarousel = () => { recommendPaused = false; };
-            container.onmouseenter = pauseCarousel;
-            container.onmouseleave = resumeCarousel;
-            container.onfocusin = pauseCarousel;
+            // Pause reasons are tracked separately: hover, focus and
+            // pointer each used to overwrite one boolean, so e.g. moving
+            // the mouse out resumed rotation while a button still had
+            // keyboard focus, inerting the focused slide.
+            const pauseFor = (reason) => () => recommendPauseReasons.add(reason);
+            const resumeFor = (reason) => () => recommendPauseReasons.delete(reason);
+            container.onmouseenter = pauseFor('hover');
+            container.onmouseleave = resumeFor('hover');
+            container.onfocusin = pauseFor('focus');
             container.onfocusout = (e) => {
-                if (!container.contains(e.relatedTarget)) resumeCarousel();
+                if (!container.contains(e.relatedTarget)) recommendPauseReasons.delete('focus');
             };
-            container.onpointerdown = pauseCarousel;
-            container.onpointerup = resumeCarousel;
-            container.onpointercancel = resumeCarousel;
+            container.onpointerdown = pauseFor('pointer');
+            container.onpointerup = resumeFor('pointer');
+            container.onpointercancel = resumeFor('pointer');
             showRecommendSlide(0, { instant: true });
             startRecommendCarousel();
         }
@@ -5394,9 +5513,9 @@
                 </div>
                 <div class="continue-actions">
                     <button type="button" class="primary-btn" data-action="toggle">
-                        <span class="material-icons-round">${isPlaying ? 'pause' : 'play_arrow'}</span>${isPlaying ? '一時停止' : '再生'}
+                        <span class="material-icons-round" aria-hidden="true">${isPlaying ? 'pause' : 'play_arrow'}</span>${isPlaying ? '一時停止' : '再生'}
                     </button>
-                    <button type="button" class="secondary-btn" data-action="open">プレイヤーを開く</button>
+                    <button type="button" class="secondary-btn" data-action="open">${playingPlaylistId ? 'プレイヤーを開く' : '詳細を開く'}</button>
                 </div>`;
             card.querySelector('[data-action="toggle"]').addEventListener('click', () => {
                 togglePlayback();
@@ -5495,7 +5614,7 @@
                         .replace('バーチャル', 'バーチャル<wbr>')
                         .replace('×', '×<wbr>')
                         .replace('、', '、<wbr>');
-                    btn.innerHTML = `<span class="material-icons-round">${escapeHTML(tag.icon)}</span><span class="entrance-text"><span class="entrance-label">${unitLabel}</span><span class="entrance-count">収録 ${tagCounts.get(tag.id) || 0} 曲</span></span>`;
+                    btn.innerHTML = `<span class="material-icons-round" aria-hidden="true">${escapeHTML(tag.icon)}</span><span class="entrance-text"><span class="entrance-label">${unitLabel}</span><span class="entrance-count">収録 ${tagCounts.get(tag.id) || 0} 曲</span></span>`;
                     btn.addEventListener('click', () => openLibraryWithFilter(state => {
                         state.activeTag = new Set([tag.id]);
                     }));
@@ -5547,7 +5666,7 @@
                     const btn = document.createElement('button');
                     btn.type = 'button';
                     btn.className = `entrance-card tone-${(i + 2) % 6}`;
-                    btn.innerHTML = `<span class="material-icons-round">${escapeHTML(category.icon)}</span><span class="entrance-text"><span class="entrance-label">${escapeHTML(category.label)}</span><span class="entrance-count">${category.count} 曲</span></span>`;
+                    btn.innerHTML = `<span class="material-icons-round" aria-hidden="true">${escapeHTML(category.icon)}</span><span class="entrance-text"><span class="entrance-label">${escapeHTML(category.label)}</span><span class="entrance-count">${category.count} 曲</span></span>`;
                     btn.addEventListener('click', () => openLibraryWithFilter(category.apply));
                     categoryContainer.appendChild(btn);
                 });
@@ -5565,7 +5684,7 @@
             if (active.searchTerm) {
                 chips.push({
                     label: `検索: ${active.searchTerm}`,
-                    clear: () => { active.searchTerm = ''; }
+                    clear: (state) => { state.searchTerm = ''; }
                 });
             }
             const allTags = active.activeTag.size === 0 || active.activeTag.has('all');
@@ -5574,7 +5693,7 @@
                     const def = TAG_DEF.find(t => t.id === tagId);
                     chips.push({
                         label: def ? def.label : tagId,
-                        clear: () => { active.activeTag.delete(tagId); }
+                        clear: (state) => { state.activeTag.delete(tagId); }
                     });
                 });
             }
@@ -5582,7 +5701,7 @@
                 const def = WRITTEN_DEF.find(w => w.id === active.activeWritten);
                 chips.push({
                     label: def ? def.label : active.activeWritten,
-                    clear: () => { active.activeWritten = 'all'; }
+                    clear: (state) => { state.activeWritten = 'all'; }
                 });
             }
             active.selectedChars.forEach(key => {
@@ -5593,13 +5712,13 @@
                     : (outCharMap.get(Number(id))?.name || '');
                 chips.push({
                     label: name || key,
-                    clear: () => { active.selectedChars.delete(key); }
+                    clear: (state) => { state.selectedChars.delete(key); }
                 });
             });
             if (active.publishedFrom || active.publishedTo) {
                 chips.push({
                     label: `公開日: ${active.publishedFrom || ''}〜${active.publishedTo || ''}`,
-                    clear: () => { active.publishedFrom = ''; active.publishedTo = ''; }
+                    clear: (state) => { state.publishedFrom = ''; state.publishedTo = ''; }
                 });
             }
             chips.forEach(chip => {
@@ -5607,10 +5726,13 @@
                 btn.type = 'button';
                 btn.className = 'active-filter-chip';
                 btn.setAttribute('aria-label', `${chip.label}の絞り込みを解除`);
-                btn.innerHTML = `<span>${escapeHTML(chip.label)}</span><span class="material-icons-round">close</span>`;
+                btn.innerHTML = `<span>${escapeHTML(chip.label)}</span><span class="material-icons-round" aria-hidden="true">close</span>`;
                 btn.addEventListener('click', () => {
-                    chip.clear();
-                    syncDraftFromActive(listFilter);
+                    // Clear the same condition from the draft instead of
+                    // re-syncing the whole draft, so unapplied panel edits
+                    // are not silently discarded.
+                    chip.clear(active);
+                    chip.clear(listFilter.draft);
                     syncFilterPanelUI(listFilter);
                     renderList();
                 });
@@ -5676,7 +5798,10 @@
             const syncMenuActive = (view) => {
                 const activeKey = view === 'speech' ? 'settings' : view;
                 Object.entries(menuButtons).forEach(([key, btn]) => {
-                    if (btn) btn.classList.toggle('active', key === activeKey);
+                    if (!btn) return;
+                    btn.classList.toggle('active', key === activeKey);
+                    if (key === activeKey) btn.setAttribute('aria-current', 'page');
+                    else btn.removeAttribute('aria-current');
                 });
             };
             syncMenuActive('home');
@@ -5762,10 +5887,7 @@
                 speechSettingsBack.addEventListener('click', () => showView('settings'));
             }
             window.openSettingsModal = () => showView('settings');
-            window.closeSettingsModal = () => {
-                views.settings.style.display = 'none';
-                views.speech.style.display = 'none';
-            };
+            window.closeSettingsModal = () => showView('home');
 
             const layoutBtns = [
                 { id: 'btn-layout-1', name: 'layout-1' },
@@ -5773,9 +5895,14 @@
                 { id: 'btn-layout-5', name: 'layout-5' }
             ].map(item => ({ ...item, el: uiRef(item.id) }));
             layoutBtns.forEach(item => {
+                item.el.setAttribute('aria-pressed', item.el.classList.contains('active') ? 'true' : 'false');
                 item.el.addEventListener('click', () => {
-                    layoutBtns.forEach(b => b.el.classList.remove('active'));
+                    layoutBtns.forEach(b => {
+                        b.el.classList.remove('active');
+                        b.el.setAttribute('aria-pressed', 'false');
+                    });
                     item.el.classList.add('active');
+                    item.el.setAttribute('aria-pressed', 'true');
                     uiRef('music-list').className = `list-container ${item.name}`;
                 });
             });
@@ -5791,7 +5918,7 @@
             const miniPlayer = uiRef('mini-player');
             const miniInfoArea = uiRef('mini-info-area');
             const openFromMiniPlayer = () => {
-                if (playingPlaylistId) {
+                if (playingPlaylistId && playlists.some(p => p.id === playingPlaylistId)) {
                     activePlaylistId = playingPlaylistId;
                     showView('player', { activePlaylist: true });
                 } else if (currentMusic) {
@@ -5837,7 +5964,10 @@
                         if (focusables.length > 0) {
                             const first = focusables[0];
                             const last = focusables[focusables.length - 1];
-                            if (e.shiftKey && document.activeElement === first) {
+                            if (!container.contains(document.activeElement)) {
+                                e.preventDefault();
+                                (e.shiftKey ? last : first).focus();
+                            } else if (e.shiftKey && document.activeElement === first) {
                                 e.preventDefault();
                                 last.focus();
                             } else if (!e.shiftKey && document.activeElement === last) {
@@ -5857,7 +5987,17 @@
                         else if (top.id === 'detail-modal') closeDetailModal();
                         return;
                     }
-                    if (views.speech.style.display !== 'none') {
+                    const openFilterPanel = [uiRef('filter-panel'), uiRef('p-filter-panel')]
+                        .find(panel => panel && panel.classList.contains('show'));
+                    if (openFilterPanel) {
+                        openFilterPanel.classList.remove('show');
+                        const toggle = openFilterPanel.id === 'filter-panel'
+                            ? uiRef('library-filter-btn') : uiRef('p-btn-filter');
+                        if (toggle) {
+                            toggle.setAttribute('aria-expanded', 'false');
+                            toggle.focus({ preventScroll: true });
+                        }
+                    } else if (views.speech.style.display !== 'none') {
                         showView('settings');
                     } else if (views.settings.style.display !== 'none') {
                         showView('home');
@@ -5979,9 +6119,7 @@
             document.getElementById('playlist-picker-close').addEventListener('click', closePlaylistPicker);
             document.getElementById('playlist-picker-cancel').addEventListener('click', closePlaylistPicker);
             document.getElementById('playlist-picker-save').addEventListener('click', savePlaylistPicker);
-            document.getElementById('playlist-picker-modal').addEventListener('click', (e) => {
-                if (e.target.id === 'playlist-picker-modal') closePlaylistPicker();
-            });
+            bindOverlayDismiss(document.getElementById('playlist-picker-modal'), closePlaylistPicker);
             document.getElementById('playlist-picker-search-input').addEventListener('input', (e) => {
                 playlistPickerSearchTerm = e.target.value.trim();
                 syncPlaylistPickerToolbar();
@@ -6031,15 +6169,20 @@
             document.getElementById('playlist-share-cancel').addEventListener('click', closePlaylistShareModal);
             document.getElementById('playlist-share-copy').addEventListener('click', copyPlaylistShareCode);
             document.getElementById('playlist-share-import').addEventListener('click', importPlaylistFromShareCode);
-            document.getElementById('playlist-share-modal').addEventListener('click', (e) => {
-                if (e.target.id === 'playlist-share-modal') closePlaylistShareModal();
-            });
+            bindOverlayDismiss(document.getElementById('playlist-share-modal'), closePlaylistShareModal);
+            bindOverlayDismiss(document.getElementById('detail-modal'), closeDetailModal);
 
         }
 
         let lastMiniScrollKey = null;
         function updateMiniPlayerVisibility() {
             const miniPlayer = uiRef('mini-player');
+            const miniInfo = uiRef('mini-info-area');
+            if (miniInfo) {
+                const label = playingPlaylistId ? 'プレイヤーを開く' : '詳細を開く';
+                miniInfo.title = label;
+                miniInfo.setAttribute('aria-label', label);
+            }
             const mainEl = document.querySelector('main');
             const visible = (id) => uiRef(id)?.style.display !== 'none';
             const viewingPlayingPlaylist = visible('player-view-container') &&
@@ -6473,6 +6616,7 @@
             followBtn.hidden = true;
             const followIcon = document.createElement('span');
             followIcon.className = 'material-icons-round';
+            followIcon.setAttribute('aria-hidden', 'true');
             followIcon.textContent = 'my_location';
             const followLabel = document.createElement('span');
             followLabel.textContent = '現在行へ';
@@ -6872,6 +7016,12 @@
                 setPressed(button, lyricsPanelOpen);
                 button.title = lyricsPanelOpen ? '歌詞 (オン)' : '歌詞 (オフ)';
             }
+            if (!lyricsPanelOpen) {
+                // Keep tab state in sync: on mobile the queue panel is
+                // hidden while data-tab="lyrics", so closing the lyrics
+                // panel must hand the bottom area back to the queue.
+                setPlayerBottomTab('queue');
+            }
             if (lyricsPanelOpen) {
                 setPlayerBottomTab('lyrics');
                 if (!playerLyricsView && panel) {
@@ -6908,6 +7058,10 @@
             seekBar.addEventListener('mousedown', startSeek);
             seekBar.addEventListener('touchstart', startSeek, { passive: true });
             seekBar.addEventListener('input', (event) => {
+                // Keyboard operation (arrows/Home/End) fires input+change
+                // without mousedown/touchstart, so input itself must enter
+                // the seeking state or finishSeek would discard the seek.
+                options.setSeeking(true);
                 if (options.canSeek() && playbackEngine?.audio?.duration) {
                     const time = (event.target.value / 100) * playbackEngine.audio.duration;
                     const timeCurrent = options.timeCurrent();
@@ -6962,11 +7116,11 @@
                     <span id="time-duration">0:00</span>
                 </div>
                 <div class="player-buttons" style="flex-direction: row; gap: 12px;">
-                    <button id="btn-back-10" title="10秒戻る" aria-label="10秒戻る"><span class="material-icons-round">replay_10</span></button>
-                    <button id="btn-back-5" title="5秒戻る" aria-label="5秒戻る"><span class="material-icons-round">replay_5</span></button>
+                    <button id="btn-back-10" title="10秒戻る" aria-label="10秒戻る"><span class="material-icons-round" aria-hidden="true">replay_10</span></button>
+                    <button id="btn-back-5" title="5秒戻る" aria-label="5秒戻る"><span class="material-icons-round" aria-hidden="true">replay_5</span></button>
                     <button id="play-pause-btn" aria-label="再生/一時停止"><span class="material-icons-round" id="play-icon">play_arrow</span></button>
-                    <button id="btn-forward-5" title="5秒進む" aria-label="5秒進む"><span class="material-icons-round">forward_5</span></button>
-                    <button id="btn-forward-10" title="10秒進む" aria-label="10秒進む"><span class="material-icons-round">forward_10</span></button>
+                    <button id="btn-forward-5" title="5秒進む" aria-label="5秒進む"><span class="material-icons-round" aria-hidden="true">forward_5</span></button>
+                    <button id="btn-forward-10" title="10秒進む" aria-label="10秒進む"><span class="material-icons-round" aria-hidden="true">forward_10</span></button>
                 </div>
             `;
             body.appendChild(pCont);
@@ -7025,7 +7179,7 @@
                 const lRow = document.createElement('div');
                 lRow.className = 'info-row';
                 lRow.innerHTML = `<div class="info-label">ビデオ</div>
-                                  <div class="info-value"><a href="${escapeHTML(videoUrl.href)}" target="_blank" rel="noopener" class="link-btn" id="orig-video-link"><span class="material-icons-round">open_in_new</span>YouTube</a></div>`;
+                                  <div class="info-value"><a href="${escapeHTML(videoUrl.href)}" target="_blank" rel="noopener" class="link-btn" id="orig-video-link"><span class="material-icons-round" aria-hidden="true">open_in_new</span>YouTube</a></div>`;
                 body.appendChild(lRow);
                 const lNode = lRow.querySelector('#orig-video-link');
                 if (lNode) {
@@ -7129,6 +7283,15 @@
             const pVocalInfo = uiRef('p-vocal-info');
             const pCredits = uiRef('p-credits');
             const hasPlayerSelection = !!currentMusic && activePlaylistId === playingPlaylistId;
+            // While browsing a different list (or after single-track play)
+            // the hero shows "not selected"; its transport controls must
+            // not silently operate on the track playing elsewhere. The
+            // mini player remains the control surface for that track.
+            ['p-play-pause-btn', 'p-btn-prev', 'p-btn-next', 'p-btn-back-10', 'p-btn-forward-10', 'p-seek-bar']
+                .forEach(id => {
+                    const el = uiRef(id);
+                    if (el) el.disabled = !hasPlayerSelection;
+                });
 
             if (!hasPlayerSelection) {
                 if (pJacket) { setImgSrc(pJacket, TRANSPARENT_GIF); pJacket.alt = ''; }
@@ -7193,14 +7356,17 @@
                 const mTitle = uiRef('mini-title');
                 const mVocal = uiRef('mini-vocal');
                 if (mJacket) { setImgSrc(mJacket, getJacketUrl(currentMusic.id)); mJacket.alt = currentMusic.title; }
-                if (mTitle) {
+                // Rebuilding the spans on every info update restarted
+                // (and, via the same-track guard, permanently stopped)
+                // the long-title scroll animation; only rebuild on change.
+                if (mTitle && mTitle.textContent !== currentMusic.title) {
                     mTitle.textContent = '';
                     const st = document.createElement('span');
                     st.className = 'scroll-text';
                     st.textContent = currentMusic.title;
                     mTitle.appendChild(st);
                 }
-                if (mVocal) {
+                if (mVocal && mVocal.textContent !== finalVocalName) {
                     mVocal.textContent = '';
                     const sv = document.createElement('span');
                     sv.className = 'scroll-text';
@@ -7616,7 +7782,10 @@
             if (miniPlayer) miniPlayer.classList.toggle('mini-playing', showPause);
 
             const playerSeekBar = uiRef('p-seek-bar');
-            if (playerSeekBar) playerSeekBar.disabled = !playbackEngine?.currentEntry;
+            if (playerSeekBar) {
+                playerSeekBar.disabled = !playbackEngine?.currentEntry ||
+                    !(currentMusic && activePlaylistId === playingPlaylistId);
+            }
 
             const modalIsCurrent = isModalSelectionCurrent();
             if (modalRefs) {
@@ -7671,12 +7840,17 @@
         }
 
         function handlePlaylistStorageEvent(event) {
-            if (event.key !== PLAYLIST_STORAGE_KEY || event.newValue == null) return;
+            if (event.key !== PLAYLIST_STORAGE_KEY) return;
             const previousActiveId = activePlaylistId;
             loadPlaylists();
             playlistTrackListCache.clear();
             if (!playlists.some(p => p.id === activePlaylistId)) {
                 activePlaylistId = DEFAULT_PLAYLIST_ID;
+            }
+            if (playingPlaylistId && !playlists.some(p => p.id === playingPlaylistId)) {
+                // Deleted in another tab: the queue snapshot keeps
+                // playing, but it no longer belongs to a stored list.
+                playingPlaylistId = null;
             }
             renderPlaylistSelection();
             const activeView = document.getElementById('playlist-active-view');

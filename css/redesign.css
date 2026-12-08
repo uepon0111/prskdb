@@ -1113,6 +1113,7 @@ input[type="range"] {
        which squeezed the toast into a tall narrow pill on phones. */
     width: max-content;
     max-width: calc(100vw - 28px);
+    white-space: pre-line;
     transition: opacity 0.2s ease, transform 0.2s ease, bottom 0.2s ease;
 }
 
@@ -2399,6 +2400,12 @@ body::before {
 .recommend-stack {
     overflow: hidden;
     border-radius: 24px;
+    /* Slides must not widen the stack past the content column: grid
+       tracks otherwise size to the widest slide's max-content and the
+       card's right edge is clipped by the viewport on mobile. */
+    width: 100%;
+    max-width: 100%;
+    grid-template-columns: minmax(0, 1fr);
 }
 .playlist-selection-summary strong {
     flex-shrink: 0;
@@ -2642,5 +2649,55 @@ body::before {
     }
     .player-bottom[data-tab="queue"] #p-lyrics-panel {
         display: none;
+    }
+}
+
+/* ---- full-audit polish ---- */
+/* Share modal body padding is 24px at every width, so its sticky
+   footer must offset by 24px or a strip of content ghosts through. */
+.playlist-share-footer {
+    bottom: -24px;
+}
+/* Align the lyrics panel top with the queue column beside it. */
+.player-bottom #p-lyrics-panel {
+    margin-top: 0;
+}
+@media (max-width: 400px) {
+    /* Keep recommendation dots + nav on one row at 320px. */
+    .recommend-controls {
+        gap: 8px;
+    }
+    .recommend-dots {
+        gap: 4px;
+        flex-wrap: nowrap;
+    }
+    .recommend-dot {
+        width: 20px;
+        height: 24px;
+    }
+    .recommend-dot.active::before {
+        width: 18px;
+    }
+    .recommend-nav .icon-btn {
+        width: 36px;
+        height: 36px;
+    }
+    /* Long setting labels wrap instead of pushing into the toggle. */
+    .setting-row > span,
+    .setting-row > label {
+        flex-shrink: 1;
+        min-width: 0;
+        white-space: normal;
+    }
+}
+@media (forced-colors: active) {
+    /* Gradient-clipped headings would vanish when backgrounds are
+       stripped; restore a solid text colour. */
+    .home-hero h1,
+    .library-header h1,
+    .side-menu-title {
+        background: none;
+        -webkit-text-fill-color: currentColor;
+        color: CanvasText;
     }
 }

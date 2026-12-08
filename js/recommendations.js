@@ -18,6 +18,10 @@
     var RECENT_LIMIT = 12;
     var RECENT_EXCLUDE_COUNT = 5;
     var MAX_SONG_ENTRIES = 2000;
+    // Creator names are far more numerous than songs/units/characters;
+    // sharing the song cap would silently drop newly heard creators
+    // once 2000 distinct names had accumulated.
+    var MAX_CREATOR_ENTRIES = 6000;
     var LISTEN_THRESHOLD_SECONDS = 30;
     // Position samples arrive via timeupdate; a larger jump is a seek or a
     // stall recovery, not listened time.
@@ -50,13 +54,30 @@
         };
     }
 
-    function normalizeCountMap(raw) {
+    // Creator names like "constructor" / "__proto__" must be ordinary
+    // keys: plain assignment/read would hit Object.prototype members.
+    function setCount(map, key, count) {
+        if (key === '__proto__') {
+            Object.defineProperty(map, key, {
+                value: count, enumerable: true, writable: true, configurable: true
+            });
+        } else {
+            map[key] = count;
+        }
+    }
+
+    function bumpCount(map, key) {
+        var current = Object.prototype.hasOwnProperty.call(map, key) ? map[key] : 0;
+        setCount(map, key, (typeof current === 'number' ? current : 0) + 1);
+    }
+
+    function normalizeCountMap(raw, limit) {
         var out = {};
         if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
-        Object.keys(raw).slice(0, MAX_SONG_ENTRIES).forEach(function (key) {
+        Object.keys(raw).slice(0, limit || MAX_SONG_ENTRIES).forEach(function (key) {
             var cleanKey = sanitizeKey(key);
             var count = sanitizeCount(raw[key]);
-            if (cleanKey && count > 0) out[cleanKey] = count;
+            if (cleanKey && count > 0) setCount(out, cleanKey, count);
         });
         return out;
     }
@@ -71,7 +92,7 @@
         stats.chars = normalizeCountMap(raw.chars);
         // Older stored stats have no creator aggregation yet; they
         // simply start accumulating it from the next counted listen.
-        stats.creators = normalizeCountMap(raw.creators);
+        stats.creators = normalizeCountMap(raw.creators, MAX_CREATOR_ENTRIES);
         if (raw.songs && typeof raw.songs === 'object' && !Array.isArray(raw.songs)) {
             Object.keys(raw.songs).slice(0, MAX_SONG_ENTRIES).forEach(function (key) {
                 var cleanKey = sanitizeKey(key);
@@ -86,7 +107,7 @@
             });
         }
         if (Array.isArray(raw.recent)) {
-            var seen = {};
+            var seen = Object.create(null);
             raw.recent.forEach(function (id) {
                 var cleanId = sanitizeKey(id);
                 if (!cleanId || seen[cleanId]) return;
@@ -142,7 +163,7 @@
         } else if (source != null) {
             names = [source];
         }
-        var seen = {};
+        var seen = Object.create(null);
         var keys = [];
         names.forEach(function (name) {
             if (name == null) return;
@@ -256,18 +277,18 @@
         next.songs[musicId] = song;
 
         var unit = sanitizeKey(event.unit);
-        if (unit) next.units[unit] = (next.units[unit] || 0) + 1;
+        if (unit) bumpCount(next.units, unit);
 
-        var seenChars = {};
+        var seenChars = Object.create(null);
         (Array.isArray(event.characters) ? event.characters : []).forEach(function (key) {
             var cleanKey = sanitizeKey(key);
             if (!cleanKey || seenChars[cleanKey]) return;
             seenChars[cleanKey] = true;
-            next.chars[cleanKey] = (next.chars[cleanKey] || 0) + 1;
+            bumpCount(next.chars, cleanKey);
         });
 
         creatorKeysOf(event.creators).forEach(function (key) {
-            next.creators[key] = (next.creators[key] || 0) + 1;
+            bumpCount(next.creators, key);
         });
 
         next.recent = [musicId].concat(next.recent.filter(function (id) {

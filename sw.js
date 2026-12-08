@@ -3,15 +3,15 @@ const CACHE_PREFIX = 'sekai-music-db-pwa-';
 // Versioned asset URLs plus the network-first shell fetch below keep
 // index.html and its CSS/JS from different releases from being mixed
 // (which rendered the new markup with the previous release's CSS).
-const CACHE_NAME = `${CACHE_PREFIX}v17`;
+const CACHE_NAME = `${CACHE_PREFIX}v18`;
 const APP_SHELL = [
   './',
   './index.html',
-  './css/redesign.css?v=17',
-  './js/app-core.js?v=17',
-  './js/recommendations.js?v=17',
-  './js/playback-engine.js?v=17',
-  './js/lyrics.js?v=17',
+  './css/redesign.css?v=18',
+  './js/app-core.js?v=18',
+  './js/recommendations.js?v=18',
+  './js/playback-engine.js?v=18',
+  './js/lyrics.js?v=18',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -23,11 +23,11 @@ const APP_SHELL = [
 const REQUIRED_SHELL = new Set([
   './',
   './index.html',
-  './css/redesign.css?v=17',
-  './js/app-core.js?v=17',
-  './js/recommendations.js?v=17',
-  './js/playback-engine.js?v=17',
-  './js/lyrics.js?v=17',
+  './css/redesign.css?v=18',
+  './js/app-core.js?v=18',
+  './js/recommendations.js?v=18',
+  './js/playback-engine.js?v=18',
+  './js/lyrics.js?v=18',
   './manifest.json'
 ]);
 const NAVIGATION_TIMEOUT_MS = 3500;
@@ -78,11 +78,11 @@ self.addEventListener('activate', (event) => {
 });
 
 async function fetchWithTimeout(request, timeoutMs, options) {
-  if (typeof AbortController === 'undefined') return fetch(request);
+  if (typeof AbortController === 'undefined') return fetch(request, options);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(request, { signal: controller.signal });
+    return await fetch(request, { ...(options || {}), signal: controller.signal });
   } finally {
     clearTimeout(timer);
   }
@@ -105,7 +105,9 @@ self.addEventListener('fetch', (event) => {
         const response = await fetchWithTimeout(request, NAVIGATION_TIMEOUT_MS);
         if (response && response.ok) {
           const cache = await caches.open(CACHE_NAME);
-          await cache.put(indexKey, response.clone());
+          // A cache write failure (quota etc.) must not discard a
+          // successful network response.
+          await cache.put(indexKey, response.clone()).catch(() => {});
         }
         return response;
       } catch (e) {
@@ -149,7 +151,7 @@ self.addEventListener('fetch', (event) => {
     try {
       const response = await fetchWithTimeout(request, NAVIGATION_TIMEOUT_MS, { cache: 'no-cache' });
       if (response && response.ok) {
-        await cache.put(cacheKey, response.clone());
+        await cache.put(cacheKey, response.clone()).catch(() => {});
         return response;
       }
       throw new Error(`Shell fetch failed: ${response && response.status}`);
