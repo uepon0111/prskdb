@@ -95,7 +95,6 @@
         options = options || {};
         this._onEvent = typeof options.onEvent === 'function' ? options.onEvent : function () {};
         this._onNotice = typeof options.onNotice === 'function' ? options.onNotice : function () {};
-        this._isVisible = typeof options.isVisible === 'function' ? options.isVisible : function () { return true; };
         this._now = typeof options.now === 'function' ? options.now : function () { return Date.now(); };
         this._rng = typeof options.rng === 'function' ? options.rng : Math.random;
         this._getStartOffset = typeof options.getStartOffset === 'function'
@@ -153,7 +152,6 @@
         this._lastPositionStateAt = 0;
         this._lastPersistAt = 0;
         this._watchdogTimer = null;
-        this._destroyed = false;
 
         this._boundHandlers = {
             play: this._handlePlayEvent.bind(this),
@@ -244,6 +242,20 @@
     };
 
     /* ---------------------------------------------------------- queue */
+
+    PlaybackEngine.prototype._isActivelyPlaying = function () {
+        return this.intent === 'playing'
+            && (this.status === 'loading' || this.status === 'playing' || this.status === 'buffering');
+    };
+
+    // Post-play() synchronization shared by activation, resume and restart.
+    // Emit/persist ordering stays at each call site.
+    PlaybackEngine.prototype._syncAfterPlay = function () {
+        this._updateMetadata();
+        this._syncPlaybackState();
+        this._updatePrefetch();
+        this._syncWatchdog();
+    };
 
     PlaybackEngine.prototype.setQueue = function (entries, startIndex, opts) {
         opts = opts || {};
@@ -341,10 +353,7 @@
             try { this.audio.pause(); } catch (e) { /* ignore */ }
         }
 
-        this._updateMetadata();
-        this._syncPlaybackState();
-        this._updatePrefetch();
-        this._syncWatchdog();
+        this._syncAfterPlay();
         this._emit('track', {
             reason: opts.reason || 'activate',
             userInitiated: !!opts.userInitiated,
@@ -404,8 +413,7 @@
     PlaybackEngine.prototype.play = function (userInitiated) {
         var entry = this.currentEntry;
         if (!entry) return false;
-        if (this.intent === 'playing'
-            && (this.status === 'playing' || this.status === 'loading' || this.status === 'buffering')) {
+        if (this._isActivelyPlaying()) {
             return true;
         }
         var wasEnded = this.audio.ended || this.status === 'ended';
@@ -436,10 +444,7 @@
         /* Synchronous play() inside the user gesture / lock-screen handler. */
         this._callPlay(generation);
 
-        this._updateMetadata();
-        this._syncPlaybackState();
-        this._updatePrefetch();
-        this._syncWatchdog();
+        this._syncAfterPlay();
         this._emit('state', { userInitiated: !!userInitiated });
         this.persistNow();
         return true;
@@ -500,8 +505,7 @@
 
     PlaybackEngine.prototype.toggle = function (userInitiated) {
         if (!this.currentEntry) return false;
-        if (this.intent === 'playing'
-            && (this.status === 'playing' || this.status === 'loading' || this.status === 'buffering')) {
+        if (this._isActivelyPlaying()) {
             return this.pause();
         }
         return this.play(userInitiated);
@@ -570,10 +574,7 @@
         this.status = 'loading';
         try { this.audio.currentTime = clampSeekTarget(startAt, this.audio.duration); } catch (e) { /* ignore */ }
         this._callPlay(generation);
-        this._updateMetadata();
-        this._syncPlaybackState();
-        this._updatePrefetch();
-        this._syncWatchdog();
+        this._syncAfterPlay();
         this._emit('track', { reason: reason || 'restart', autoplay: true, userInitiated: false });
         this._emit('state', {});
         this.persistNow();
@@ -768,8 +769,7 @@
         try {
             if (!this.currentEntry) {
                 session.playbackState = 'none';
-            } else if (this.intent === 'playing'
-                && (this.status === 'loading' || this.status === 'playing' || this.status === 'buffering')) {
+            } else if (this._isActivelyPlaying()) {
                 session.playbackState = 'playing';
             } else {
                 session.playbackState = 'paused';
@@ -800,8 +800,7 @@
     /* --------------------------------------------------------- watchdog */
 
     PlaybackEngine.prototype._syncWatchdog = function () {
-        var shouldRun = this.intent === 'playing'
-            && (this.status === 'loading' || this.status === 'playing' || this.status === 'buffering');
+        var shouldRun = this._isActivelyPlaying();
         if (shouldRun && this._watchdogTimer === null && this._setInterval) {
             var self = this;
             this._watchdogTimer = this._setInterval(function () {
@@ -1074,7 +1073,6 @@
     };
 
     PlaybackEngine.prototype.destroy = function () {
-        this._destroyed = true;
         if (this._watchdogTimer !== null && this._clearInterval) {
             this._clearInterval(this._watchdogTimer);
             this._watchdogTimer = null;
