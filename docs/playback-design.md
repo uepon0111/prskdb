@@ -19,7 +19,7 @@
 
 ## 再設計の不変条件
 
-再生は `js/playback-engine.js` の `PlaybackEngine` が一元管理します。エンジンは DOM、UI 文言、`localStorage` に依存せず、依存注入でテスト可能にしています。
+再生は `js/playback-engine.js` の `PlaybackEngine` が一元管理します。エンジンは DOM、UI 文言、`localStorage` に依存せず、依存注入でテスト可能にしています。検索・絞り込み、再生リスト正規化、共有形式、読み上げ文生成などの純粋ロジックは `js/app-core.js`（`window.AppCore`）に分離し、Node の特性テストで固定しています。読み込み順は `app-core.js` → `playback-engine.js` → 本体スクリプトで、どちらかが読み込めない場合は初期化時に失敗画面を表示します。
 
 1. **再生要素は1つだけ**です。モーダル専用 `Audio` は作りません。プリフェッチ要素は muted で、決して `play()` しません。
 2. **曲遷移は同期的**です。`ended` ハンドラ内で次曲の `audio.src` 差し替えから `audio.play()` までを完了させます。`await`、fetch、タイマー、メタデータ待ち、DOM 更新、読み上げ待ちを `play()` の前に挟みません。
@@ -98,7 +98,7 @@
 
 ## Service Worker
 
-- キャッシュ名は `sekai-music-db-pwa-v3` です。必須シェルに `./js/playback-engine.js` を含め、アイコンは任意のままです。
+- キャッシュ名は `sekai-music-db-pwa-v4` です。必須シェルに `./js/app-core.js` と `./js/playback-engine.js` を含め、アイコンは任意のままです。
 - activate では自アプリのプレフィックスを持つ旧キャッシュだけを削除します。
 - ナビゲーションは network-first で、3.5秒でタイムアウトしたらキャッシュへフォールバックします。キャッシュキーは `./index.html` に正規化します。
 - 同一オリジンの既知の静的シェルだけを stale-while-revalidate で扱い、その他は無制限にキャッシュしません。

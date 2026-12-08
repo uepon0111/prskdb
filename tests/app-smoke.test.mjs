@@ -1,0 +1,674 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+
+/*
+ * Integration smoke test with a dependency-free fake DOM/Audio/
+ * speechSynthesis/fetch. It loads the real index.html body markup,
+ * js/app-core.js, js/playback-engine.js and the inline script, then drives
+ * the app the way a user would (clicks, inputs, track end, Escape).
+ * It is not a substitute for real-browser/device verification.
+ */
+
+const repoDir = path.dirname(fileURLToPath(new URL('../index.html', import.meta.url)));
+const indexHtml = fs.readFileSync(path.join(repoDir, 'index.html'), 'utf8');
+const appCoreJs = fs.readFileSync(path.join(repoDir, 'js/app-core.js'), 'utf8');
+const engineJs = fs.readFileSync(path.join(repoDir, 'js/playback-engine.js'), 'utf8');
+const inlineJs = indexHtml.match(/<script>([\s\S]*?)<\/script>/)[1];
+const bodyHtml = indexHtml.match(/<body>([\s\S]*?)<script src=/)[1];
+
+/* ------------------------------------------------------------- fake DOM */
+
+const VOID_TAGS = new Set(['img', 'input', 'br', 'hr', 'meta', 'link', 'source']);
+
+function parseAttributes(source) {
+    const attrs = {};
+    const re = /([a-zA-Z-]+)(?:="([^"]*)")?/g;
+    let m;
+    while ((m = re.exec(source))) attrs[m[1]] = m[2] ?? '';
+    return attrs;
+}
+
+class FakeElement {
+    constructor(tagName) {
+        this.tagName = String(tagName).toUpperCase();
+        this.children = [];
+        this.parentNode = null;
+        this.attributes = {};
+        this.dataset = {};
+        this.style = {};
+        this._classes = new Set();
+        this._listeners = {};
+        this._text = '';
+        this.value = '';
+        this.checked = false;
+        this.disabled = false;
+        this.indeterminate = false;
+        this.tabIndex = -1;
+        this.scrollWidth = 100;
+        this.clientWidth = 100;
+        this.offsetParent = {};
+        this.onclick = null;
+        const self = this;
+        this.classList = {
+            add: (...names) => names.forEach(n => self._classes.add(n)),
+            remove: (...names) => names.forEach(n => self._classes.delete(n)),
+            contains: (name) => self._classes.has(name),
+            toggle: (name, force) => {
+                const next = force === undefined ? !self._classes.has(name) : !!force;
+                if (next) self._classes.add(name); else self._classes.delete(name);
+                return next;
+            }
+        };
+    }
+    get className() { return [...this._classes].join(' '); }
+    set className(value) {
+        this._classes = new Set(String(value).split(/\s+/).filter(Boolean));
+    }
+    get id() { return this.attributes.id || ''; }
+    set id(value) { this.attributes.id = String(value); }
+    get isConnected() {
+        let node = this;
+        while (node.parentNode) node = node.parentNode;
+        return node.tagName === 'BODY';
+    }
+    get textContent() {
+        return this._text + this.children.map(c => c.textContent).join('');
+    }
+    set textContent(value) {
+        this._text = String(value ?? '');
+        this.children.forEach(c => { c.parentNode = null; });
+        this.children = [];
+    }
+    set innerHTML(html) {
+        this.children.forEach(c => { c.parentNode = null; });
+        this.children = [];
+        this._text = '';
+        if (html) parseInto(this, String(html));
+    }
+    get innerHTML() { return this.textContent; }
+    setAttribute(name, value) {
+        this.attributes[name] = String(value);
+        if (name === 'class') this.className = value;
+        if (name.startsWith('data-')) {
+            const key = name.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+            this.dataset[key] = String(value);
+        }
+    }
+    getAttribute(name) { return this.attributes[name] ?? null; }
+    removeAttribute(name) { delete this.attributes[name]; }
+    appendChild(child) {
+        if (child.tagName === '#FRAGMENT') {
+            [...child.children].forEach(c => this.appendChild(c));
+            return child;
+        }
+        if (child.parentNode) child.remove();
+        child.parentNode = this;
+        this.children.push(child);
+        return child;
+    }
+    append(...children) { children.forEach(c => this.appendChild(c)); }
+    prepend(child) {
+        if (child.parentNode) child.remove();
+        child.parentNode = this;
+        this.children.unshift(child);
+    }
+    insertBefore(child, reference) {
+        if (child.tagName === '#FRAGMENT') {
+            [...child.children].forEach(c => this.insertBefore(c, reference));
+            return child;
+        }
+        if (child.parentNode) child.remove();
+        const index = this.children.indexOf(reference);
+        child.parentNode = this;
+        if (index < 0) this.children.push(child);
+        else this.children.splice(index, 0, child);
+        return child;
+    }
+    remove() {
+        if (!this.parentNode) return;
+        const siblings = this.parentNode.children;
+        const index = siblings.indexOf(this);
+        if (index >= 0) siblings.splice(index, 1);
+        this.parentNode = null;
+    }
+    addEventListener(type, handler) {
+        (this._listeners[type] ||= []).push(handler);
+    }
+    removeEventListener(type, handler) {
+        const list = this._listeners[type] || [];
+        const index = list.indexOf(handler);
+        if (index >= 0) list.splice(index, 1);
+    }
+    dispatch(type, event = {}) {
+        const evt = {
+            type, target: this, currentTarget: this,
+            preventDefault() {}, stopPropagation() {},
+            ...event
+        };
+        if (type === 'click' && typeof this.onclick === 'function') this.onclick(evt);
+        [...(this._listeners[type] || [])].forEach(handler => handler(evt));
+        // Bubble clicks/keys to ancestors like a browser.
+        if ((type === 'click' || type === 'keydown') && this.parentNode &&
+            this.parentNode.tagName !== 'BODY') {
+            this.parentNode.dispatch(type, { ...event, target: this });
+        }
+        return evt;
+    }
+    click() { this.dispatch('click'); }
+    focus() { this._focused = true; }
+    contains(other) {
+        let node = other;
+        while (node) { if (node === this) return true; node = node.parentNode; }
+        return false;
+    }
+    closest(selector) {
+        let node = this;
+        while (node && node.tagName !== 'BODY') {
+            if (matchesSelector(node, selector)) return node;
+            node = node.parentNode;
+        }
+        return null;
+    }
+    querySelector(selector) { return queryAll(this, selector)[0] || null; }
+    querySelectorAll(selector) { return queryAll(this, selector); }
+}
+
+function matchesSimple(el, simple) {
+    if (!el || el.tagName === '#FRAGMENT') return false;
+    const tokens = simple.match(/([a-zA-Z][\w-]*)|([.#][\w-]+)|(\[(?:[^\]"]|"(?:\\.|[^"\\])*")+\])/g) || [];
+    return tokens.every(token => {
+        if (token.startsWith('.')) return el._classes.has(token.slice(1));
+        if (token.startsWith('#')) return el.id === token.slice(1);
+        if (token.startsWith('[')) {
+            const inner = token.slice(1, -1);
+            const eq = inner.indexOf('=');
+            if (eq < 0) return el.getAttribute(inner) !== null ||
+                el.dataset[inner.replace(/^data-/, '')] !== undefined;
+            const name = inner.slice(0, eq);
+            const value = JSON.parse(inner.slice(eq + 1));
+            if (name.startsWith('data-')) {
+                const key = name.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+                return String(el.dataset[key] ?? '') === value;
+            }
+            return el.getAttribute(name) === value;
+        }
+        return el.tagName === token.toUpperCase();
+    });
+}
+
+function matchesSelector(el, selector) {
+    const parts = [];
+    let depth = 0; let inQuote = false; let current = '';
+    for (const ch of selector) {
+        if (ch === '"' && current.at(-1) !== '\\') inQuote = !inQuote;
+        if (!inQuote && ch === '[') depth++;
+        if (!inQuote && ch === ']') depth--;
+        if (ch === ',' && !inQuote && depth === 0) { parts.push(current); current = ''; }
+        else current += ch;
+    }
+    parts.push(current);
+    return parts.some(part => {
+        const simples = part.trim().split(/\s+/).filter(Boolean);
+        if (!matchesSimple(el, simples[simples.length - 1])) return false;
+        let ancestor = el.parentNode;
+        for (let i = simples.length - 2; i >= 0; i--) {
+            while (ancestor && !matchesSimple(ancestor, simples[i])) {
+                ancestor = ancestor.parentNode;
+            }
+            if (!ancestor) return false;
+            ancestor = ancestor.parentNode;
+        }
+        return true;
+    });
+}
+
+function queryAll(root, selector) {
+    const results = [];
+    const walk = (node) => {
+        node.children.forEach(child => {
+            if (matchesSelector(child, selector)) results.push(child);
+            walk(child);
+        });
+    };
+    walk(root);
+    return results;
+}
+
+function parseInto(root, html) {
+    const stack = [root];
+    const tokenRe = /<!--[\s\S]*?-->|<(\/?)([a-zA-Z][\w-]*)((?:\s+[a-zA-Z-]+(?:="[^"]*")?)*)\s*(\/?)>|([^<]+)/g;
+    let m;
+    while ((m = tokenRe.exec(html))) {
+        if (m[5] !== undefined) {
+            const text = m[5].trim();
+            if (text) stack[stack.length - 1]._text += text;
+            continue;
+        }
+        const [, closing, tag, attrSource, selfClosing] = m;
+        if (!tag) continue;
+        const tagName = tag.toLowerCase();
+        if (closing) {
+            for (let i = stack.length - 1; i > 0; i--) {
+                if (stack[i].tagName === tagName.toUpperCase()) {
+                    stack.length = i;
+                    break;
+                }
+            }
+            continue;
+        }
+        const el = new FakeElement(tagName);
+        const attrs = parseAttributes(attrSource || '');
+        Object.entries(attrs).forEach(([name, value]) => el.setAttribute(name, value));
+        if (attrs.style) {
+            attrs.style.split(';').forEach(decl => {
+                const [prop, val] = decl.split(':').map(x => x && x.trim());
+                if (prop && val) {
+                    el.style[prop.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = val;
+                }
+            });
+        }
+        if (attrs.value !== undefined) el.value = attrs.value;
+        if (attrs.checked !== undefined) el.checked = true;
+        stack[stack.length - 1].appendChild(el);
+        if (!VOID_TAGS.has(tagName) && !selfClosing) stack.push(el);
+    }
+    // Selects default to their first option like a browser.
+    queryAll(root, 'select').forEach(select => {
+        const options = queryAll(select, 'option');
+        const selected = options.find(o => o.getAttribute('selected') !== null);
+        select.value = (selected || options[0])?.getAttribute('value') ?? '';
+    });
+}
+
+/* --------------------------------------------------------- fake browser */
+
+class FakeAudio {
+    constructor() {
+        this.src = '';
+        this.preload = '';
+        this.playsInline = false;
+        this.muted = false;
+        this.duration = 30;
+        this.currentTime = 0;
+        this.readyState = 4;
+        this.paused = true;
+        this.ended = false;
+        this.playbackRate = 1;
+        this.playCalls = 0;
+        this._listeners = {};
+        FakeAudio.instances.push(this);
+    }
+    addEventListener(type, handler) { (this._listeners[type] ||= []).push(handler); }
+    removeEventListener(type, handler) {
+        const list = this._listeners[type] || [];
+        const index = list.indexOf(handler);
+        if (index >= 0) list.splice(index, 1);
+    }
+    dispatch(type) {
+        [...(this._listeners[type] || [])].forEach(handler => handler({ type, target: this }));
+    }
+    play() {
+        this.playCalls += 1;
+        this.paused = false;
+        this.ended = false;
+        queueMicrotask(() => { this.dispatch('play'); this.dispatch('playing'); });
+        return Promise.resolve();
+    }
+    pause() {
+        this.paused = true;
+        queueMicrotask(() => this.dispatch('pause'));
+    }
+    load() {}
+    removeAttribute(name) { if (name === 'src') this.src = ''; }
+}
+FakeAudio.instances = [];
+
+function makeFixtures() {
+    const musics = [];
+    const vocals = [];
+    const difficulties = [];
+    const tags = [];
+    for (let id = 1; id <= 100; id++) {
+        musics.push({
+            id,
+            title: id === 1 ? 'Tell Your World' : `曲${id}`,
+            pronunciation: id === 1 ? 'てるゆあわーるど' : `きょく${id}`,
+            lyricist: 'kz', composer: 'kz', arranger: 'kz',
+            publishedAt: Date.UTC(2020, 0, id),
+            isNewlyWrittenMusic: id % 2 === 0
+        });
+        vocals.push({
+            musicId: id, assetbundleName: `v${id}_sekai`, musicVocalType: 'sekai',
+            characters: [{ characterType: 'game_character', characterId: 1 }]
+        });
+        if (id === 1) {
+            vocals.push({
+                musicId: 1, assetbundleName: 'v1_vs', musicVocalType: 'virtual_singer',
+                characters: [{ characterType: 'game_character', characterId: 3 }]
+            });
+        }
+        difficulties.push({ musicId: id, musicDifficulty: 'easy', playLevel: 5, totalNoteCount: 100 });
+        tags.push({ musicId: id, musicTag: 'vocaloid' });
+    }
+    return {
+        'musics.json': musics,
+        'musicDifficulties.json': difficulties,
+        'musicVocals.json': vocals,
+        'gameCharacters.json': [
+            { id: 1, firstName: '星乃', givenName: '一歌' },
+            { id: 3, firstName: '初音', givenName: 'ミク' }
+        ],
+        'outsideCharacters.json': [],
+        'musicTags.json': tags,
+        'musicOriginals.json': []
+    };
+}
+
+async function bootApp({ storageSeed = {}, fixtures = makeFixtures() } = {}) {
+    FakeAudio.instances = [];
+    const body = new FakeElement('body');
+    parseInto(body, bodyHtml);
+    const documentListeners = {};
+    const document = {
+        body,
+        visibilityState: 'visible',
+        activeElement: null,
+        createElement: (tag) => new FakeElement(tag),
+        createDocumentFragment: () => new FakeElement('#fragment'),
+        getElementById: (id) => queryAll(body, `#${id}`)[0] || null,
+        querySelector: (sel) => queryAll(body, sel)[0] || null,
+        querySelectorAll: (sel) => queryAll(body, sel),
+        addEventListener: (type, handler) => { (documentListeners[type] ||= []).push(handler); },
+        execCommand: () => true
+    };
+
+    const storage = new Map(Object.entries(storageSeed));
+    const localStorage = {
+        getItem: (key) => storage.has(key) ? storage.get(key) : null,
+        setItem: (key, value) => storage.set(key, String(value)),
+        removeItem: (key) => storage.delete(key)
+    };
+
+    const spoken = [];
+    const speechSynthesis = {
+        speaking: false, pending: false, paused: false,
+        speak(utterance) {
+            spoken.push(utterance);
+            this.speaking = true;
+            queueMicrotask(() => utterance.onstart && utterance.onstart());
+        },
+        cancel() { this.speaking = false; this.pending = false; },
+        resume() { this.paused = false; },
+        getVoices: () => [{ lang: 'ja-JP', name: 'Kyoko', default: true }],
+        addEventListener() {}
+    };
+    class FakeUtterance {
+        constructor(text) { this.text = text; }
+    }
+
+    const observers = [];
+    class FakeIntersectionObserver {
+        constructor(callback) { this.callback = callback; this.observed = []; observers.push(this); }
+        observe(el) { this.observed.push(el); }
+        unobserve(el) { this.observed = this.observed.filter(x => x !== el); }
+        disconnect() { this.observed = []; }
+        trigger() { this.callback([{ isIntersecting: true }]); }
+    }
+
+    const windowListeners = {};
+    const sandbox = {
+        console,
+        // Unref app timers (watchdog, speech schedule) so they cannot keep
+        // the test process alive after the assertions finish.
+        setTimeout: (fn, ms, ...args) => { const t = setTimeout(fn, ms, ...args); t.unref(); return t; },
+        clearTimeout,
+        setInterval: (fn, ms, ...args) => { const t = setInterval(fn, ms, ...args); t.unref(); return t; },
+        clearInterval,
+        queueMicrotask, performance, URL, TextEncoder, TextDecoder,
+        atob, btoa, crypto: globalThis.crypto,
+        document, localStorage, speechSynthesis, HTMLElement: FakeElement,
+        SpeechSynthesisUtterance: FakeUtterance,
+        Audio: FakeAudio,
+        IntersectionObserver: FakeIntersectionObserver,
+        requestAnimationFrame: (cb) => { cb(); return 1; },
+        confirm: () => true,
+        fetch: async (url) => {
+            const name = String(url).split('/').pop();
+            if (!(name in fixtures)) return { ok: false, status: 404, json: async () => null };
+            return { ok: true, status: 200, json: async () => fixtures[name] };
+        },
+        navigator: {
+            userActivation: { isActive: true },
+            mediaSession: {
+                metadata: null, playbackState: 'none',
+                setActionHandler() {}, setPositionState() {}
+            },
+            clipboard: { writeText: async () => {} }
+        },
+        location: { href: 'https://example.test/prskdb/', reload() {} },
+        isSecureContext: true,
+        scrollTo() {},
+        addEventListener: (type, handler) => { (windowListeners[type] ||= []).push(handler); }
+    };
+    sandbox.window = sandbox;
+    sandbox.globalThis = sandbox;
+    sandbox.navigator = sandbox.navigator;
+    vm.createContext(sandbox);
+    vm.runInContext(appCoreJs, sandbox);
+    vm.runInContext(engineJs, sandbox);
+    vm.runInContext(inlineJs, sandbox);
+
+    const tick = async (times = 6) => {
+        for (let i = 0; i < times; i++) await new Promise(r => setTimeout(r, 0));
+    };
+    (windowListeners.DOMContentLoaded || []).forEach(handler => handler());
+    await tick(10);
+
+    return {
+        sandbox, document, storage, spoken, observers, tick,
+        byId: (id) => document.getElementById(id),
+        dispatchDocument: (type, event = {}) => {
+            (documentListeners[type] || []).forEach(handler => handler({
+                type, target: body, preventDefault() {}, stopPropagation() {}, ...event
+            }));
+        },
+        audio: () => FakeAudio.instances.find(a => !a.muted) || FakeAudio.instances[0]
+    };
+}
+
+/* ---------------------------------------------------------------- tests */
+
+test('smoke: init renders list progressively and search filter applies', async () => {
+    const app = await bootApp();
+    const list = app.byId('music-list');
+    assert.equal(list.querySelectorAll('.music-item').length, 40);
+    // Sentinel intersection appends the rest.
+    app.observers.at(-1).trigger();
+    assert.equal(list.querySelectorAll('.music-item').length, 100);
+
+    app.byId('btn-filter').click();
+    assert.ok(app.byId('filter-panel').classList.contains('show'));
+    const search = app.byId('search-input');
+    search.value = 'てるゆあ';
+    search.dispatch('input');
+    app.byId('btn-apply-list-filters').click();
+    const cards = list.querySelectorAll('.music-item');
+    assert.equal(cards.length, 1);
+    assert.match(cards[0].textContent, /Tell Your World/);
+
+    app.byId('btn-filter').click();
+    app.byId('btn-reset-list-filters').click();
+    app.byId('btn-apply-list-filters').click();
+    assert.equal(list.querySelectorAll('.music-item').length, 40);
+});
+
+test('smoke: detail modal selection, playback, speech start, pause/resume', async () => {
+    const app = await bootApp();
+    const list = app.byId('music-list');
+    // Newest first: song 100 is first; find Tell Your World by search instead.
+    app.byId('btn-filter').click();
+    const search = app.byId('search-input');
+    search.value = 'tell';
+    search.dispatch('input');
+    app.byId('btn-apply-list-filters').click();
+    list.querySelectorAll('.music-item')[0].click();
+    assert.ok(app.byId('detail-modal').classList.contains('show'));
+    const vocalButtons = app.byId('modal-vocal-selector').querySelectorAll('.vocal-btn');
+    assert.equal(vocalButtons.length, 2);
+    vocalButtons[1].click(); // virtual singer version, selection only
+    assert.equal(app.audio().playCalls, 0); // selection alone never plays
+
+    app.byId('play-pause-btn').click();
+    await app.tick();
+    const audio = app.audio();
+    assert.ok(audio.src.includes('v1_vs'));
+    assert.ok(audio.playCalls >= 1);
+    assert.ok(app.spoken.length >= 1);
+    assert.match(app.spoken.at(-1).text, /タイトル、てるゆあわーるど/);
+    assert.ok(app.byId('mini-player').classList.contains('show'));
+
+    app.byId('btn-close-modal').click();
+    assert.equal(app.byId('detail-modal').classList.contains('show'), false);
+    assert.equal(audio.paused, false); // closing modal does not pause
+
+    app.byId('mini-play-pause-btn').click();
+    await app.tick();
+    assert.equal(audio.paused, true);
+    app.byId('mini-play-pause-btn').click();
+    await app.tick();
+    assert.equal(audio.paused, false);
+    // Playback state persisted for restore.
+    const saved = JSON.parse(app.storage.get('sekaiMusicPlaybackState_v1'));
+    assert.equal(String(saved.musicId), '1');
+    assert.equal(saved.vocalKey, 'v1_vs');
+});
+
+test('smoke: playlist playback advances synchronously on ended', async () => {
+    const app = await bootApp();
+    app.byId('menu-view-player').click();
+    const selectButtons = app.byId('playlist-card-grid').querySelectorAll('.primary-btn');
+    selectButtons[0].click(); // 全曲
+    const playerList = app.byId('player-music-list');
+    const cards = playerList.querySelectorAll('.music-item');
+    assert.ok(cards.length > 0);
+    cards[0].click();
+    await app.tick();
+    const audio = app.audio();
+    const firstSrc = audio.src;
+    const playsBefore = audio.playCalls;
+    audio.ended = true;
+    audio.dispatch('ended');
+    // Next track src + play() happen synchronously in the ended handler.
+    assert.notEqual(audio.src, firstSrc);
+    assert.equal(audio.playCalls, playsBefore + 1);
+    await app.tick();
+    assert.equal(playerList.querySelectorAll('.music-item.playing').length, 1);
+});
+
+test('smoke: settings Escape returns to list with controls restored', async () => {
+    const app = await bootApp();
+    app.byId('menu-view-settings').click();
+    assert.equal(app.byId('settings-view-container').style.display, 'block');
+    assert.equal(app.byId('list-only-controls').style.display, 'none');
+    // Speech toggle persists.
+    const toggle = app.byId('speech-enabled-toggle');
+    toggle.checked = false;
+    toggle.dispatch('change');
+    assert.equal(JSON.parse(app.storage.get('speechInfoSettings')).enabled, false);
+    // Escape: regression check for the old bug that left list controls hidden.
+    app.dispatchDocument('keydown', { key: 'Escape' });
+    assert.equal(app.byId('list-view-container').style.display, 'block');
+    assert.equal(app.byId('list-only-controls').style.display, 'flex');
+});
+
+test('smoke: playlist create/save and share v1 import', async () => {
+    const app = await bootApp();
+    app.byId('menu-view-player').click();
+    app.byId('playlist-create-btn').click();
+    assert.ok(app.byId('playlist-picker-modal').classList.contains('show'));
+    app.byId('playlist-name-input').value = 'テストリスト';
+    const firstItem = app.byId('playlist-picker-list').querySelectorAll('.playlist-picker-item')[0];
+    const vocalCheckbox = firstItem.querySelector('[data-role="vocal-selection"]');
+    vocalCheckbox.checked = true;
+    vocalCheckbox.dispatch('change');
+    app.byId('playlist-picker-save').click();
+    const playlists = JSON.parse(app.storage.get('sekaiMusicPlaylists_v1'));
+    const created = playlists.find(p => p.name === 'テストリスト');
+    assert.ok(created);
+    assert.equal(created.tracks.length, 1);
+
+    // Import a v1 share code.
+    const core = app.sandbox.window.AppCore;
+    const v1 = core.utf8ToBase64(JSON.stringify({
+        format: 'sekai-music-playlist', version: 1,
+        playlist: { name: '旧共有', songIds: ['1', '2'] }
+    }));
+    app.byId('playlist-import-btn').click();
+    app.byId('playlist-share-textarea').value = v1;
+    app.byId('playlist-share-import').click();
+    const after = JSON.parse(app.storage.get('sekaiMusicPlaylists_v1'));
+    assert.ok(after.some(p => p.name === '旧共有' && p.tracks.length === 2));
+});
+
+test('smoke: legacy storage migrates and playback state restores paused', async () => {
+    const legacy = JSON.stringify([
+        { id: 'default-all', name: '全曲', default: true, songIds: ['1', '2'], tracks: [] },
+        { id: 'old-1', name: 'レガシー', songIds: ['1', '2'] }
+    ]);
+    const state = JSON.stringify({
+        sourcePlaylistId: 'old-1', entryKey: '["1","v1_sekai"]',
+        musicId: '1', vocalKey: 'v1_sekai', position: 12
+    });
+    const app = await bootApp({
+        storageSeed: {
+            sekaiMusicPlaylists_v1: legacy,
+            sekaiMusicPlaybackState_v1: state
+        }
+    });
+    // Restored paused: no autoplay, mini player shows the track.
+    assert.equal(FakeAudio.instances.every(a => a.playCalls === 0), true);
+    assert.match(app.byId('mini-title').textContent, /Tell Your World/);
+    // Legacy playlist opens with migrated default-vocal tracks.
+    app.byId('menu-view-player').click();
+    const cards = app.byId('playlist-card-grid').querySelectorAll('.playlist-card');
+    const legacyCard = cards.find(c => c.textContent.includes('レガシー'));
+    legacyCard.querySelector('.primary-btn').click();
+    assert.equal(app.byId('player-music-list').querySelectorAll('.music-item').length, 2);
+});
+
+test('smoke: corrupt playlist JSON is backed up, app still starts', async () => {
+    const app = await bootApp({
+        storageSeed: { sekaiMusicPlaylists_v1: '{broken json' }
+    });
+    assert.equal(app.storage.get('sekaiMusicPlaylists_v1:corrupt-backup'), '{broken json');
+    assert.ok(app.byId('music-list').querySelectorAll('.music-item').length > 0);
+});
+
+test('smoke: end-timing speech does not block track transition', async () => {
+    const speech = JSON.stringify({
+        enabled: true, rate: 1, title: true, musicId: true, unitTag: true,
+        credits: true, publishedAt: true, vocalCharacters: true,
+        order: ['title', 'musicId', 'unitTag', 'credits', 'publishedAt', 'vocalCharacters'],
+        timing: 'end'
+    });
+    const app = await bootApp({ storageSeed: { speechInfoSettings: speech } });
+    app.byId('menu-view-player').click();
+    app.byId('playlist-card-grid').querySelectorAll('.primary-btn')[0].click();
+    app.byId('player-music-list').querySelectorAll('.music-item')[0].click();
+    await app.tick();
+    const audio = app.audio();
+    audio.currentTime = 29;
+    audio.dispatch('timeupdate');
+    await app.tick();
+    assert.ok(app.spoken.some(u => u.volume === 1));
+    const srcBefore = audio.src;
+    const playsBefore = audio.playCalls;
+    audio.ended = true;
+    audio.dispatch('ended'); // speech still "speaking"; transition must proceed
+    assert.notEqual(audio.src, srcBefore);
+    assert.equal(audio.playCalls, playsBefore + 1);
+});

@@ -192,7 +192,7 @@
             font-weight: 700;
         }
 
-        .side-menu-list {
+        .side-menu-list, .speech-order-list {
             display: flex;
             flex-direction: column;
             gap: 8px;
@@ -429,13 +429,13 @@
             padding: 4px 2px 8px;
         }
 
-        .settings-header h1 {
+        .settings-header h1, .playlist-select-header h1 {
             font-size: clamp(22px, 4vw, 30px);
             line-height: 1.2;
             margin-bottom: 6px;
         }
 
-        .settings-header p {
+        .settings-header p, .playlist-select-header p {
             color: var(--text-sub);
             font-size: 13px;
         }
@@ -457,7 +457,7 @@
             margin-bottom: 12px;
         }
 
-        .setting-row-text {
+        .setting-row-text, .settings-detail-action > div {
             display: flex;
             flex-direction: column;
             gap: 3px;
@@ -479,12 +479,6 @@
             border-top: 1px solid var(--border-color);
         }
 
-        .settings-detail-action > div {
-            display: flex;
-            flex-direction: column;
-            gap: 3px;
-            min-width: 0;
-        }
 
         .secondary-btn {
             display: inline-flex;
@@ -521,11 +515,6 @@
             font-size: 13px;
         }
 
-        .speech-order-list {
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-        }
 
         .speech-order-item {
             display: grid;
@@ -1473,15 +1462,6 @@
             gap: 16px;
             flex-wrap: wrap;
         }
-        .playlist-select-header h1 {
-            font-size: clamp(22px, 4vw, 30px);
-            line-height: 1.2;
-            margin-bottom: 6px;
-        }
-        .playlist-select-header p {
-            color: var(--text-sub);
-            font-size: 13px;
-        }
         .playlist-select-header-actions {
             display: flex;
             align-items: center;
@@ -1508,7 +1488,7 @@
             font-size: 12px;
             line-height: 1.6;
         }
-        .playlist-share-footer {
+        .playlist-share-footer, .playlist-picker-footer {
             display: flex;
             justify-content: flex-end;
             gap: 8px;
@@ -1755,12 +1735,6 @@
             overflow: hidden;
             white-space: nowrap;
             text-overflow: ellipsis;
-        }
-        .playlist-picker-footer {
-            display: flex;
-            justify-content: flex-end;
-            gap: 8px;
-            flex-wrap: wrap;
         }
         .playlist-name-input {
             width: 100%;
@@ -2295,6 +2269,7 @@
 
     <div id="app-toast" class="app-toast" role="status" aria-live="polite"></div>
 
+    <script src="./js/app-core.js"></script>
     <script src="./js/playback-engine.js"></script>
     <script>
         function handleImageError(img) {
@@ -2344,31 +2319,58 @@
             remove(key) { try { window.localStorage.removeItem(key); return true; } catch (e) { return false; } }
         };
 
-        // 3. escapeHTML for any user/data-derived string interpolated into HTML.
-        function escapeHTML(value) {
-            return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-        }
-
-        // 7. Set an <img> src, clearing the single-retry flag so a reused element
-        // (player/mini jackets) retries again for its new track instead of going
-        // straight to the placeholder.
+        // Pure logic lives in js/app-core.js (window.AppCore) so it can be
+        // unit-tested in Node. Fallbacks keep the top level from throwing
+        // if that script failed to load; init() then shows a failure screen.
+        const Core = window.AppCore || {};
+        const TAG_DEF = Core.TAG_DEF || [];
+        const WRITTEN_DEF = Core.WRITTEN_DEF || [];
+        const DIFF_ORDER = Core.DIFF_ORDER || ['easy', 'normal', 'hard', 'expert', 'master', 'append'];
+        const DEFAULT_SPEECH_SETTINGS = Core.DEFAULT_SPEECH_SETTINGS || {
+            enabled: true, rate: 1.0, title: true, musicId: true, unitTag: true,
+            credits: true, publishedAt: true, vocalCharacters: true,
+            order: ['title', 'musicId', 'unitTag', 'credits', 'publishedAt', 'vocalCharacters'],
+            timing: 'start'
+        };
+        const SPEECH_ITEM_LABELS = Core.SPEECH_ITEM_LABELS || {};
+        const SPEECH_TOGGLE_MAP = [
+            ['speech-title-toggle', 'title'],
+            ['speech-musicid-toggle', 'musicId'],
+            ['speech-unittag-toggle', 'unitTag'],
+            ['speech-credits-toggle', 'credits'],
+            ['speech-publishedat-toggle', 'publishedAt'],
+            ['speech-vocal-toggle', 'vocalCharacters']
+        ];
+        // Set an <img> src, clearing the single-retry flag so a reused element
+        // (player/mini jackets) retries again for its new track.
         function setImgSrc(img, src) {
             if (!img) return;
             delete img.dataset.retried;
             img.src = src;
         }
+        const escapeHTML = Core.escapeHTML || ((value) => String(value ?? ''));
+        const normalizeSearchText = Core.normalizeSearchText || ((value) => String(value ?? '').toLowerCase());
+        const formatDate = Core.formatDate || (() => '-');
+        const formatTime = Core.formatTime || (() => '0:00');
+        const getJacketUrl = (id) => Core.jacketUrl
+            ? Core.jacketUrl(ASSET_BASE, id, TRANSPARENT_GIF) : TRANSPARENT_GIF;
+        const getCharacterImageUrl = (characterId) => Core.characterImageUrl
+            ? Core.characterImageUrl(ASSET_BASE, characterId) : '';
+        const getAudioBaseUrl = (vocal) => Core.audioUrl ? Core.audioUrl(ASSET_BASE, vocal) : '';
+        const normalizeDefaultVocalPref = Core.normalizeDefaultVocalPref ||
+            ((value) => value === 'virtual_singer' ? 'virtual_singer' : 'sekai');
+        const makePlaylistTrackKey = Core.makeTrackKey ||
+            ((musicId, vocal) => JSON.stringify([String(musicId),
+                String(vocal && typeof vocal === 'object' ? vocal.assetbundleName || '' : vocal || '')]));
+        const parsePlaylistTrackKey = Core.parseTrackKey || (() => null);
+        const getSafeVideoUrl = Core.safeVideoUrl || (() => null);
 
-        // Search normalization is applied to both the index and every query:
-        // NFKC (full/half width), lower-case, and hiragana -> katakana.
-        function normalizeSearchText(value) {
-            return String(value ?? '')
-                .normalize('NFKC')
-                .toLowerCase()
-                .replace(/[\u3041-\u3096]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) + 0x60));
-        }
-
-        function getCharacterImageUrl(characterId) {
-            return `${ASSET_BASE}/character/character_sd_l/chr_sp_${encodeURIComponent(String(characterId ?? ''))}.webp`;
+        // Cache for static elements (never use for modal content, which is
+        // regenerated on every openDetail).
+        const uiRefs = {};
+        function uiRef(id) {
+            if (!(id in uiRefs)) uiRefs[id] = document.getElementById(id);
+            return uiRefs[id];
         }
 
         function setPressed(element, pressed) {
@@ -2457,10 +2459,10 @@
         // 楽曲データ自体は不変として扱い、検索・絞り込み・ソートで再計算しない。
         let musicById = new Map();
         let musicIdSet = new Set();
-        const filterResultCache = new Map();
-        const playlistTrackListCache = new Map();
-        const FILTER_CACHE_LIMIT = 24;
-        const PLAYLIST_TRACK_CACHE_LIMIT = 12;
+        const createCache = Core.createLruCache ||
+            (() => ({ get: () => null, set: (key, value) => value, clear: () => {} }));
+        const filterResultCache = createCache(24);
+        const playlistTrackListCache = createCache(12);
 
         const mainListRenderState = {
             observer: null,
@@ -2494,50 +2496,36 @@
 
         let playlistPickerRenderDebounceTimer = null;
 
-        let currentLayout = 'layout-3';
-        let searchTerm = '';
-        let searchOperator = 'and';
-        let activeTag = new Set();
-        let activeWritten = 'all';
-        let selectedChars = new Set();
-        let sortKey = 'publishedAt';
-        let sortOrder = 'desc';
-        let sortDiff = 'easy';
-        let publishedFrom = '';
-        let publishedTo = '';
-
-        let draftSearchTerm = '';
-        let draftSearchOperator = 'and';
-        let draftPublishedFrom = '';
-        let draftPublishedTo = '';
-        let draftActiveTag = new Set();
-        let draftActiveWritten = 'all';
-        let draftSelectedChars = new Set();
-        let draftSortKey = 'publishedAt';
-        let draftSortOrder = 'desc';
-        let draftSortDiff = 'easy';
-        
-        let p_searchTerm = '';
-        let p_searchOperator = 'and';
-        let p_activeTag = new Set();
-        let p_activeWritten = 'all';
-        let p_selectedChars = new Set();
-        let p_sortKey = 'publishedAt';
-        let p_sortOrder = 'desc';
-        let p_sortDiff = 'easy';
-        let p_publishedFrom = '';
-        let p_publishedTo = '';
-
-        let p_draftSearchTerm = '';
-        let p_draftSearchOperator = 'and';
-        let p_draftPublishedFrom = '';
-        let p_draftPublishedTo = '';
-        let p_draftActiveTag = new Set();
-        let p_draftActiveWritten = 'all';
-        let p_draftSelectedChars = new Set();
-        let p_draftSortKey = 'publishedAt';
-        let p_draftSortOrder = 'desc';
-        let p_draftSortDiff = 'easy';
+        // Filter/sort condition sets. The list view and the player view each
+        // own an applied ("active") state and a panel-edited "draft" state;
+        // both share one shape and one panel implementation (below).
+        const createFilterState = Core.createFilterState || (() => ({
+            searchTerm: '', searchOperator: 'and', publishedFrom: '', publishedTo: '',
+            activeTag: new Set(), activeWritten: 'all', selectedChars: new Set(),
+            sortKey: 'publishedAt', sortOrder: 'desc', sortDiff: 'easy'
+        }));
+        function createFilterController(ids) {
+            return {
+                ids,
+                active: createFilterState(),
+                draft: createFilterState(),
+                chips: { tag: [], written: [], game: [], outside: [] }
+            };
+        }
+        const listFilter = createFilterController({
+            panel: 'filter-panel', search: 'search-input', operator: 'search-operator',
+            from: 'published-from', to: 'published-to', tag: 'tag-filters',
+            written: 'written-filters', game: 'game-char-filters',
+            outside: 'outside-char-filters', sortKey: 'sort-key', sortDiff: 'sort-diff',
+            sortOrder: 'btn-sort-order', sortOrderIcon: 'sort-order-icon'
+        });
+        const playerFilter = createFilterController({
+            panel: 'p-filter-panel', search: 'p-search-input', operator: 'p-search-operator',
+            from: 'p-published-from', to: 'p-published-to', tag: 'p-tag-filters',
+            written: 'p-written-filters', game: 'p-game-char-filters',
+            outside: 'p-outside-char-filters', sortKey: 'p-sort-key', sortDiff: 'p-sort-diff',
+            sortOrder: 'p-btn-sort-order', sortOrderIcon: 'p-sort-order-icon'
+        });
 
         const PLAYLIST_STORAGE_KEY = 'sekaiMusicPlaylists_v1';
         const PLAYBACK_SETTINGS_STORAGE_KEY = 'sekaiMusicPlaybackSettings_v1';
@@ -2551,8 +2539,6 @@
         let playlistPickerSearchTerm = '';
         let playlistPickerReturnView = 'selection';
         let playlistShareMode = 'import';
-        let playlistShareTargetId = null;
-        let currentPlaylist = [];
         let playingPlaylistId = null;
         let isShuffle = safeStorage.get(`${PLAYBACK_SETTINGS_STORAGE_KEY}:shuffle`) === 'true';
         let repeatMode = ['none', 'all', 'one'].includes(safeStorage.get(`${PLAYBACK_SETTINGS_STORAGE_KEY}:repeat`))
@@ -2570,301 +2556,239 @@
         let modalVocal = null;
         let playerIsSeeking = false;
         let modalIsSeeking = false;
+        let closeSideMenuFromOutside = null;
         let lastPositionUiUpdate = 0;
 
         let skipSilence = safeStorage.get('skipSilence') === 'true';
         let defaultVocalPref = normalizeDefaultVocalPref(safeStorage.get('defaultVocalPref'));
         safeStorage.set('defaultVocalPref', defaultVocalPref);
 
-        const DEFAULT_SPEECH_SETTINGS = {
-            enabled: true,
-            rate: 1.0,
-            title: true,
-            musicId: true,
-            unitTag: true,
-            credits: true,
-            publishedAt: true,
-            vocalCharacters: true,
-            order: ['title', 'musicId', 'unitTag', 'credits', 'publishedAt', 'vocalCharacters'],
-            timing: 'start'
-        };
-
-        const SPEECH_ITEM_LABELS = {
-            title: 'タイトル',
-            musicId: '楽曲ID',
-            unitTag: 'ユニットタグ',
-            credits: '作詞・作曲・編曲',
-            publishedAt: '公開日時',
-            vocalCharacters: '現在再生中の歌唱キャラクター'
-        };
-
-        function normalizeDefaultVocalPref(value) {
-            return value === 'virtual_singer' ? 'virtual_singer' : 'sekai';
+        function syncDraftFromActive(filter) {
+            Core.copyFilterState(filter.draft, filter.active);
         }
 
-        function cloneCharSet(source) {
-            return new Set(source ? Array.from(source) : []);
-        }
+        function syncFilterPanelUI(filter) {
+            const draft = filter.draft;
+            const searchInput = uiRef(filter.ids.search);
+            if (searchInput) searchInput.value = draft.searchTerm || '';
+            const operatorSelect = uiRef(filter.ids.operator);
+            if (operatorSelect) operatorSelect.value = draft.searchOperator || 'and';
+            const fromInput = uiRef(filter.ids.from);
+            if (fromInput) fromInput.value = draft.publishedFrom || '';
+            const toInput = uiRef(filter.ids.to);
+            if (toInput) toInput.value = draft.publishedTo || '';
 
-        function syncListDraftFromActive() {
-            draftSearchTerm = searchTerm;
-            draftSearchOperator = searchOperator;
-            draftPublishedFrom = publishedFrom;
-            draftPublishedTo = publishedTo;
-            draftActiveTag = cloneCharSet(activeTag);
-            draftActiveWritten = activeWritten;
-            draftSelectedChars = cloneCharSet(selectedChars);
-            draftSortKey = sortKey;
-            draftSortOrder = sortOrder;
-            draftSortDiff = sortDiff;
-        }
-
-        function syncPlayerDraftFromActive() {
-            p_draftSearchTerm = p_searchTerm;
-            p_draftSearchOperator = p_searchOperator;
-            p_draftPublishedFrom = p_publishedFrom;
-            p_draftPublishedTo = p_publishedTo;
-            p_draftActiveTag = cloneCharSet(p_activeTag);
-            p_draftActiveWritten = p_activeWritten;
-            p_draftSelectedChars = cloneCharSet(p_selectedChars);
-            p_draftSortKey = p_sortKey;
-            p_draftSortOrder = p_sortOrder;
-            p_draftSortDiff = p_sortDiff;
-        }
-
-        function syncListPanelUI() {
-            const searchInput = document.getElementById('search-input');
-            if (searchInput) searchInput.value = draftSearchTerm || '';
-            const searchOperator = document.getElementById('search-operator');
-            if (searchOperator) searchOperator.value = draftSearchOperator || 'and';
-
-            const publishedFromInput = document.getElementById('published-from');
-            if (publishedFromInput) publishedFromInput.value = draftPublishedFrom || '';
-            const publishedToInput = document.getElementById('published-to');
-            if (publishedToInput) publishedToInput.value = draftPublishedTo || '';
-
-            const sortKeySelect = document.getElementById('sort-key');
-            const sortDiffSelect = document.getElementById('sort-diff');
-            const sortOrderIcon = document.getElementById('sort-order-icon');
-            if (sortKeySelect) sortKeySelect.value = draftSortKey;
+            const sortKeySelect = uiRef(filter.ids.sortKey);
+            const sortDiffSelect = uiRef(filter.ids.sortDiff);
+            const sortOrderIcon = uiRef(filter.ids.sortOrderIcon);
+            if (sortKeySelect) sortKeySelect.value = draft.sortKey;
             if (sortDiffSelect) {
-                sortDiffSelect.value = draftSortDiff;
-                sortDiffSelect.style.display = draftSortKey === 'level' ? 'inline-block' : 'none';
+                sortDiffSelect.value = draft.sortDiff;
+                sortDiffSelect.style.display = draft.sortKey === 'level' ? 'inline-block' : 'none';
             }
-            if (sortOrderIcon) sortOrderIcon.textContent = draftSortOrder === 'asc' ? 'arrow_upward' : 'arrow_downward';
-
-            const tagContainer = document.getElementById('tag-filters');
-            if (tagContainer) {
-                const allSelected = draftActiveTag.size === 0 || draftActiveTag.has('all');
-                tagContainer.querySelectorAll('.chip').forEach((chip, idx) => {
-                    const item = TAG_DEF[idx];
-                    const active = !!item && (item.id === 'all' ? allSelected : !allSelected && draftActiveTag.has(item.id));
-                    chip.classList.toggle('active', active);
-                    setPressed(chip, active);
-                });
+            if (sortOrderIcon) {
+                sortOrderIcon.textContent = draft.sortOrder === 'asc' ? 'arrow_upward' : 'arrow_downward';
             }
 
-            const writtenContainer = document.getElementById('written-filters');
-            if (writtenContainer) {
-                writtenContainer.querySelectorAll('.chip').forEach((chip, idx) => {
-                    const item = WRITTEN_DEF[idx];
-                    const active = !!item && item.id === draftActiveWritten;
-                    chip.classList.toggle('active', active);
-                    setPressed(chip, active);
-                });
-            }
-
-            const gChars = document.querySelectorAll('#game-char-filters .char-item');
-            gChars.forEach((chip, idx) => {
+            const allSelected = draft.activeTag.size === 0 || draft.activeTag.has('all');
+            filter.chips.tag.forEach((chip, idx) => {
+                const item = TAG_DEF[idx];
+                const active = !!item && (item.id === 'all'
+                    ? allSelected : !allSelected && draft.activeTag.has(item.id));
+                chip.classList.toggle('active', active);
+                setPressed(chip, active);
+            });
+            filter.chips.written.forEach((chip, idx) => {
+                const item = WRITTEN_DEF[idx];
+                const active = !!item && item.id === draft.activeWritten;
+                chip.classList.toggle('active', active);
+                setPressed(chip, active);
+            });
+            filter.chips.game.forEach((chip, idx) => {
                 const item = gameChars[idx];
-                const active = !!item && draftSelectedChars.has(`game_${item.id}`);
+                const active = !!item && draft.selectedChars.has(`game_${item.id}`);
                 chip.classList.toggle('active', active);
                 setPressed(chip, active);
             });
-
-            const oChars = document.querySelectorAll('#outside-char-filters .chip');
-            oChars.forEach((chip, idx) => {
+            filter.chips.outside.forEach((chip, idx) => {
                 const item = outsideChars[idx];
-                const active = !!item && draftSelectedChars.has(`outside_${item.id}`);
+                const active = !!item && draft.selectedChars.has(`outside_${item.id}`);
                 chip.classList.toggle('active', active);
                 setPressed(chip, active);
             });
         }
 
-        function syncPlayerPanelUI() {
-            const searchInput = document.getElementById('p-search-input');
-            if (searchInput) searchInput.value = p_draftSearchTerm || '';
-            const searchOperator = document.getElementById('p-search-operator');
-            if (searchOperator) searchOperator.value = p_draftSearchOperator || 'and';
-
-            const publishedFromInput = document.getElementById('p-published-from');
-            if (publishedFromInput) publishedFromInput.value = p_draftPublishedFrom || '';
-            const publishedToInput = document.getElementById('p-published-to');
-            if (publishedToInput) publishedToInput.value = p_draftPublishedTo || '';
-
-            const sortKeySelect = document.getElementById('p-sort-key');
-            const sortDiffSelect = document.getElementById('p-sort-diff');
-            const sortOrderIcon = document.getElementById('p-sort-order-icon');
-            if (sortKeySelect) sortKeySelect.value = p_draftSortKey;
-            if (sortDiffSelect) {
-                sortDiffSelect.value = p_draftSortDiff;
-                sortDiffSelect.style.display = p_draftSortKey === 'level' ? 'inline-block' : 'none';
-            }
-            if (sortOrderIcon) sortOrderIcon.textContent = p_draftSortOrder === 'asc' ? 'arrow_upward' : 'arrow_downward';
-
-            const tagContainer = document.getElementById('p-tag-filters');
-            if (tagContainer) {
-                const allSelected = p_draftActiveTag.size === 0 || p_draftActiveTag.has('all');
-                tagContainer.querySelectorAll('.chip').forEach((chip, idx) => {
-                    const item = TAG_DEF[idx];
-                    const active = !!item && (item.id === 'all' ? allSelected : !allSelected && p_draftActiveTag.has(item.id));
-                    chip.classList.toggle('active', active);
-                    setPressed(chip, active);
-                });
-            }
-
-            const writtenContainer = document.getElementById('p-written-filters');
-            if (writtenContainer) {
-                writtenContainer.querySelectorAll('.chip').forEach((chip, idx) => {
-                    const item = WRITTEN_DEF[idx];
-                    const active = !!item && item.id === p_draftActiveWritten;
-                    chip.classList.toggle('active', active);
-                    setPressed(chip, active);
-                });
-            }
-
-            const gChars = document.querySelectorAll('#p-game-char-filters .char-item');
-            gChars.forEach((chip, idx) => {
-                const item = gameChars[idx];
-                const active = !!item && p_draftSelectedChars.has(`game_${item.id}`);
-                chip.classList.toggle('active', active);
-                setPressed(chip, active);
-            });
-
-            const oChars = document.querySelectorAll('#p-outside-char-filters .chip');
-            oChars.forEach((chip, idx) => {
-                const item = outsideChars[idx];
-                const active = !!item && p_draftSelectedChars.has(`outside_${item.id}`);
-                chip.classList.toggle('active', active);
-                setPressed(chip, active);
-            });
+        function resetFilterDraft(filter) {
+            Core.resetFilterState(filter.draft);
+            syncFilterPanelUI(filter);
         }
 
-        function resetListDraft() {
-            draftSearchTerm = '';
-            draftSearchOperator = 'and';
-            draftPublishedFrom = '';
-            draftPublishedTo = '';
-            draftActiveTag = new Set();
-            draftActiveWritten = 'all';
-            draftSelectedChars = new Set();
-            draftSortKey = 'publishedAt';
-            draftSortOrder = 'desc';
-            draftSortDiff = 'easy';
-            syncListPanelUI();
+        function applyFilterDraft(filter, hooks = {}) {
+            Core.copyFilterState(filter.active, filter.draft);
+            if (hooks.beforeClose) hooks.beforeClose();
+            uiRef(filter.ids.panel).classList.remove('show');
+            if (hooks.afterClose) hooks.afterClose();
         }
 
-        function resetPlayerDraft() {
-            p_draftSearchTerm = '';
-            p_draftSearchOperator = 'and';
-            p_draftPublishedFrom = '';
-            p_draftPublishedTo = '';
-            p_draftActiveTag = new Set();
-            p_draftActiveWritten = 'all';
-            p_draftSelectedChars = new Set();
-            p_draftSortKey = 'publishedAt';
-            p_draftSortOrder = 'desc';
-            p_draftSortDiff = 'easy';
-            syncPlayerPanelUI();
+        function openFilterPanel(filter) {
+            syncDraftFromActive(filter);
+            syncFilterPanelUI(filter);
+            uiRef(filter.ids.panel).classList.toggle('show');
         }
 
+        function resetListDraft() { resetFilterDraft(listFilter); }
+        function resetPlayerDraft() { resetFilterDraft(playerFilter); }
         function applyListDraft() {
-            searchTerm = draftSearchTerm;
-            searchOperator = draftSearchOperator;
-            publishedFrom = draftPublishedFrom;
-            publishedTo = draftPublishedTo;
-            activeTag = cloneCharSet(draftActiveTag);
-            activeWritten = draftActiveWritten;
-            selectedChars = cloneCharSet(draftSelectedChars);
-            sortKey = draftSortKey;
-            sortOrder = draftSortOrder;
-            sortDiff = draftSortDiff;
-            document.getElementById('filter-panel').classList.remove('show');
-            renderList();
+            applyFilterDraft(listFilter, { afterClose: renderList });
         }
-
         function applyPlayerDraft() {
-            p_searchTerm = p_draftSearchTerm;
-            p_searchOperator = p_draftSearchOperator;
-            p_publishedFrom = p_draftPublishedFrom;
-            p_publishedTo = p_draftPublishedTo;
-            p_activeTag = cloneCharSet(p_draftActiveTag);
-            p_activeWritten = p_draftActiveWritten;
-            p_selectedChars = cloneCharSet(p_draftSelectedChars);
-            p_sortKey = p_draftSortKey;
-            p_sortOrder = p_draftSortOrder;
-            p_sortDiff = p_draftSortDiff;
-            saveActivePlaylistPlayerSettings();
-            document.getElementById('p-filter-panel').classList.remove('show');
-            renderPlayerList();
-            updatePlayerPageInfo();
+            applyFilterDraft(playerFilter, {
+                beforeClose: saveActivePlaylistPlayerSettings,
+                afterClose: () => { renderPlayerList(); updatePlayerPageInfo(); }
+            });
         }
-
-        function openListPanel() {
-            syncListDraftFromActive();
-            syncListPanelUI();
-            document.getElementById('filter-panel').classList.toggle('show');
-        }
-
+        function openListPanel() { openFilterPanel(listFilter); }
         function openPlayerPanel() {
             const activeView = document.getElementById('playlist-active-view');
             if (!activeView || activeView.style.display === 'none') return;
-            syncPlayerDraftFromActive();
-            syncPlayerPanelUI();
-            document.getElementById('p-filter-panel').classList.toggle('show');
+            openFilterPanel(playerFilter);
+        }
+
+        // Build one filter panel's chips/character selectors and wire its
+        // inputs to the controller's draft state. DOM structure, classes and
+        // labels are identical for the list and player panels.
+        function buildFilterPanel(filter) {
+            const draft = filter.draft;
+            const sync = () => syncFilterPanelUI(filter);
+
+            const makeChip = (def, onClick) => {
+                const chip = document.createElement('div');
+                chip.className = 'chip';
+                chip.innerHTML = `<span class="material-icons-round">${def.icon}</span>${def.label}`;
+                chip.onclick = onClick;
+                makeInteractiveElement(chip, def.label);
+                setPressed(chip, false);
+                return chip;
+            };
+
+            const tagContainer = uiRef(filter.ids.tag);
+            TAG_DEF.forEach(t => {
+                const chip = makeChip(t, () => {
+                    if (t.id === 'all') {
+                        draft.activeTag = new Set(['all']);
+                    } else {
+                        const next = new Set(draft.activeTag);
+                        next.delete('all');
+                        if (next.has(t.id)) next.delete(t.id);
+                        else next.add(t.id);
+                        draft.activeTag = next;
+                    }
+                    sync();
+                });
+                filter.chips.tag.push(chip);
+                tagContainer.appendChild(chip);
+            });
+
+            const writtenContainer = uiRef(filter.ids.written);
+            WRITTEN_DEF.forEach(w => {
+                const chip = makeChip(w, () => {
+                    draft.activeWritten = w.id;
+                    sync();
+                });
+                filter.chips.written.push(chip);
+                writtenContainer.appendChild(chip);
+            });
+
+            const searchInput = uiRef(filter.ids.search);
+            if (searchInput) {
+                searchInput.addEventListener('input', (e) => {
+                    draft.searchTerm = e.target.value.trim();
+                });
+            }
+            const operatorSelect = uiRef(filter.ids.operator);
+            if (operatorSelect) {
+                operatorSelect.addEventListener('change', (e) => {
+                    draft.searchOperator = ['and', 'or', 'nand', 'nor'].includes(e.target.value)
+                        ? e.target.value : 'and';
+                    sync();
+                });
+            }
+            const fromInput = uiRef(filter.ids.from);
+            if (fromInput) {
+                fromInput.addEventListener('change', (e) => { draft.publishedFrom = e.target.value; });
+            }
+            const toInput = uiRef(filter.ids.to);
+            if (toInput) {
+                toInput.addEventListener('change', (e) => { draft.publishedTo = e.target.value; });
+            }
+
+            const toggleChar = (key) => {
+                if (draft.selectedChars.has(key)) draft.selectedChars.delete(key);
+                else draft.selectedChars.add(key);
+                sync();
+            };
+            const gameContainer = uiRef(filter.ids.game);
+            gameChars.forEach(c => {
+                const name = (c.firstName || '') + (c.givenName || '');
+                const div = document.createElement('div');
+                div.className = 'char-item';
+                div.innerHTML = `
+                    <img src="${escapeHTML(getCharacterImageUrl(c.id))}" alt="${escapeHTML(name)}" loading="lazy" fetchpriority="low" decoding="async" onerror="handleImageError(this)">
+                    <span>${escapeHTML(name)}</span>
+                `;
+                div.onclick = () => toggleChar(`game_${c.id}`);
+                makeInteractiveElement(div, name);
+                setPressed(div, false);
+                filter.chips.game.push(div);
+                gameContainer.appendChild(div);
+            });
+
+            const outsideContainer = uiRef(filter.ids.outside);
+            outsideChars.forEach(c => {
+                const chip = document.createElement('div');
+                chip.className = 'chip';
+                chip.textContent = c.name;
+                chip.onclick = () => toggleChar(`outside_${c.id}`);
+                makeInteractiveElement(chip, c.name);
+                setPressed(chip, false);
+                filter.chips.outside.push(chip);
+                outsideContainer.appendChild(chip);
+            });
+
+            uiRef(filter.ids.sortKey).addEventListener('change', (e) => {
+                draft.sortKey = e.target.value;
+                sync();
+            });
+            uiRef(filter.ids.sortDiff).addEventListener('change', (e) => {
+                draft.sortDiff = e.target.value;
+                sync();
+            });
+            uiRef(filter.ids.sortOrder).addEventListener('click', () => {
+                draft.sortOrder = draft.sortOrder === 'asc' ? 'desc' : 'asc';
+                sync();
+            });
         }
 
 
 
         function createDefaultPlaylist() {
-            return {
+            return Core.createPlaylist({
                 id: DEFAULT_PLAYLIST_ID,
                 name: '全曲',
                 default: true,
-                songIds: musics.map(m => String(m.id)),
-                tracks: [],
-                searchTerm: '',
-                searchOperator: 'and',
-                publishedFrom: '',
-                publishedTo: '',
-                activeTag: [],
-                activeWritten: 'all',
-                selectedChars: [],
-                sortKey: 'publishedAt',
-                sortOrder: 'desc',
-                sortDiff: 'easy',
-                shuffle: false,
-                repeatMode: 'none'
+                songIds: musics.map(m => String(m.id))
+            });
+        }
+
+        function playlistCoreContext() {
+            return {
+                dataComplete,
+                musics,
+                musicById,
+                musicIdSet,
+                hasVocal: (musicId, vocalKey) => !!getVocalByKey(musicId, vocalKey),
+                defaultTrack: makeDefaultPlaylistTrack
             };
-        }
-
-        // 再生リスト内の1項目を「楽曲ID + ボーカルのassetbundleName」で一意に識別する。
-        // JSON文字列をキーにすることで、区切り文字を含むIDでも衝突しないようにする。
-        function makePlaylistTrackKey(musicId, vocalOrKey) {
-            const vocalKey = vocalOrKey && typeof vocalOrKey === 'object'
-                ? String(vocalOrKey.assetbundleName || '')
-                : String(vocalOrKey || '');
-            return JSON.stringify([String(musicId), vocalKey]);
-        }
-
-        function parsePlaylistTrackKey(key) {
-            try {
-                const parsed = JSON.parse(String(key));
-                if (Array.isArray(parsed) && parsed.length === 2 && parsed[0] != null && parsed[1] != null) {
-                    return { songId: String(parsed[0]), vocalKey: String(parsed[1]) };
-                }
-            } catch (e) {}
-            return null;
         }
 
         function getVocalByKey(musicId, vocalKey) {
@@ -2888,6 +2812,10 @@
             return vocal.displayName || names.join(', ') || 'Unknown Vocal';
         }
 
+        function getMusicVocalCharacterNames(vocal) {
+            return Core.vocalCharacterNames(vocal, gameCharMap, outCharMap);
+        }
+
         function makeDefaultPlaylistTrack(music) {
             const vocal = getDefaultVocal(music, vocalMap.get(music.id) || []);
             if (!vocal) return null;
@@ -2898,40 +2826,7 @@
         }
 
         function normalizePlaylistTracks(rawTracks, rawSongIds, preserveUnknown = !dataComplete) {
-            const result = [];
-            const seen = new Set();
-            const addTrack = (songId, vocalKey) => {
-                const sid = String(songId || '');
-                const vk = String(vocalKey || '');
-                if (!sid || !vk) return;
-                if (!preserveUnknown) {
-                    if (!musicIdSet.has(sid)) return;
-                    if (!getVocalByKey(sid, vk)) return;
-                }
-                const key = makePlaylistTrackKey(sid, vk);
-                if (seen.has(key)) return;
-                seen.add(key);
-                result.push({ songId: sid, vocalKey: vk });
-            };
-
-            if (Array.isArray(rawTracks)) {
-                rawTracks.forEach(track => {
-                    if (!track || typeof track !== 'object') return;
-                    addTrack(track.songId, track.vocalKey || track.assetbundleName);
-                });
-            }
-
-            // 旧形式(songIdsのみ)は従来どおり各曲のデフォルトボーカルとして移行する。
-            // データ不完全時に解決できない旧形式IDは、呼び出し側でsongIdsとして保持する。
-            if (result.length === 0 && Array.isArray(rawSongIds)) {
-                rawSongIds.map(String).forEach(songId => {
-                    const music = musicById.get(songId);
-                    if (!music) return;
-                    const fallback = makeDefaultPlaylistTrack(music);
-                    if (fallback) addTrack(fallback.songId, fallback.vocalKey);
-                });
-            }
-            return result;
+            return Core.normalizeTracks(rawTracks, rawSongIds, playlistCoreContext(), preserveUnknown);
         }
 
         function getPlaylistTrackKeys(playlist) {
@@ -2944,40 +2839,7 @@
         }
 
         function normalizeStoredPlaylist(raw, index) {
-            if (!raw || typeof raw !== 'object') return null;
-            const id = raw.id ? String(raw.id) : `playlist-${Date.now()}-${index}`;
-            const isDefault = id === DEFAULT_PLAYLIST_ID || raw.default === true;
-            const ids = Array.isArray(raw.songIds) ? raw.songIds.map(String) : [];
-            const legacySongIds = [...new Set(ids)].filter(id2 => !dataComplete || musicIdSet.has(id2));
-            const tracks = normalizePlaylistTracks(raw.tracks, legacySongIds);
-            const derivedSongIds = [...new Set(tracks.map(t => t.songId).map(String))];
-            const songIds = isDefault
-                ? musics.map(m => String(m.id))
-                : dataComplete
-                    ? derivedSongIds.filter(id2 => musicIdSet.has(id2))
-                    : [...new Set([...derivedSongIds, ...legacySongIds])];
-            const validOperators = ['and', 'or', 'nand', 'nor'];
-            const validSortKeys = ['id', 'title', 'publishedAt', 'level'];
-            const validDiffs = ['easy', 'normal', 'hard', 'expert', 'master', 'append'];
-            return {
-                id: isDefault ? DEFAULT_PLAYLIST_ID : id,
-                name: String(raw.name || '').trim() || (isDefault ? '全曲' : '新しい再生リスト'),
-                default: isDefault,
-                songIds,
-                tracks,
-                searchTerm: String(raw.searchTerm || '').trim(),
-                searchOperator: validOperators.includes(raw.searchOperator) ? raw.searchOperator : 'and',
-                publishedFrom: String(raw.publishedFrom || ''),
-                publishedTo: String(raw.publishedTo || ''),
-                activeTag: Array.isArray(raw.activeTag) ? raw.activeTag.map(String).filter(Boolean) : [],
-                activeWritten: ['all', 'newly', 'cover'].includes(raw.activeWritten) ? raw.activeWritten : 'all',
-                selectedChars: Array.isArray(raw.selectedChars) ? raw.selectedChars.map(String).filter(Boolean) : [],
-                sortKey: validSortKeys.includes(raw.sortKey) ? raw.sortKey : 'publishedAt',
-                sortOrder: raw.sortOrder === 'asc' ? 'asc' : 'desc',
-                sortDiff: validDiffs.includes(raw.sortDiff) ? raw.sortDiff : 'easy',
-                shuffle: !!raw.shuffle,
-                repeatMode: ['none', 'all', 'one'].includes(raw.repeatMode) ? raw.repeatMode : 'none'
-            };
+            return Core.normalizePlaylist(raw, index, playlistCoreContext());
         }
 
         function loadPlaylists() {
@@ -3072,34 +2934,16 @@
 
         function applyPlaylistSettingsToPlayer(playlist) {
             if (!playlist) return;
-            p_searchTerm = playlist.searchTerm || '';
-            p_searchOperator = playlist.searchOperator || 'and';
-            p_publishedFrom = playlist.publishedFrom || '';
-            p_publishedTo = playlist.publishedTo || '';
-            p_activeTag = new Set(playlist.activeTag || []);
-            p_activeWritten = playlist.activeWritten || 'all';
-            p_selectedChars = new Set(playlist.selectedChars || []);
-            p_sortKey = playlist.sortKey || 'publishedAt';
-            p_sortOrder = playlist.sortOrder === 'asc' ? 'asc' : 'desc';
-            p_sortDiff = playlist.sortDiff || 'easy';
-            syncPlayerDraftFromActive();
-            syncPlayerPanelUI();
+            Core.copyFilterState(playerFilter.active, Core.filterStateFromPlaylist(playlist));
+            syncDraftFromActive(playerFilter);
+            syncFilterPanelUI(playerFilter);
             updateRepeatShuffleUI();
         }
 
         function saveActivePlaylistPlayerSettings() {
             const playlist = getActivePlaylist();
             if (!playlist) return;
-            playlist.searchTerm = p_searchTerm;
-            playlist.searchOperator = p_searchOperator;
-            playlist.publishedFrom = p_publishedFrom;
-            playlist.publishedTo = p_publishedTo;
-            playlist.activeTag = Array.from(p_activeTag);
-            playlist.activeWritten = p_activeWritten;
-            playlist.selectedChars = Array.from(p_selectedChars);
-            playlist.sortKey = p_sortKey;
-            playlist.sortOrder = p_sortOrder;
-            playlist.sortDiff = p_sortDiff;
+            Core.applyFilterStateToPlaylist(playerFilter.active, playlist);
             savePlaylists();
         }
 
@@ -3108,20 +2952,6 @@
                 safeStorage.set(`${PLAYBACK_SETTINGS_STORAGE_KEY}:shuffle`, String(!!isShuffle));
                 safeStorage.set(`${PLAYBACK_SETTINGS_STORAGE_KEY}:repeat`, repeatMode);
             } catch (e) {}
-        }
-
-        function getPlaylistSongPool(playlist) {
-            if (!playlist) return [];
-            if (playlist.default) {
-                playlist.songIds = musics.map(m => String(m.id));
-                return musics.slice();
-            }
-            const idSet = new Set((playlist.songIds || []).map(String));
-            return musics.filter(m => idSet.has(String(m.id)));
-        }
-
-        function updateActivePlaylistSongPool() {
-            return getPlaylistSongPool(getActivePlaylist());
         }
 
         function makePlaylistTrackListCacheKey(playlist) {
@@ -3151,24 +2981,10 @@
             if (!playlist) return [];
             const cacheKey = makePlaylistTrackListCacheKey(playlist);
             const cached = playlistTrackListCache.get(cacheKey);
-            if (cached) {
-                playlistTrackListCache.delete(cacheKey);
-                playlistTrackListCache.set(cacheKey, cached);
-                return cached;
-            }
+            if (cached) return cached;
 
-            const filteredSongs = getFilteredAndSortedList(
-                playlist.searchTerm || '',
-                playlist.searchOperator || 'and',
-                new Set(playlist.activeTag || []),
-                playlist.activeWritten || 'all',
-                new Set(playlist.selectedChars || []),
-                playlist.sortKey || 'publishedAt',
-                playlist.sortOrder === 'asc' ? 'asc' : 'desc',
-                playlist.sortDiff || 'easy',
-                playlist.publishedFrom || '',
-                playlist.publishedTo || ''
-            );
+            const filteredSongs = Core.filterAndSortMusics(
+                musics, Core.filterStateFromPlaylist(playlist), filterResultCache);
             const poolIds = playlist.default ? null : new Set((playlist.songIds || []).map(String));
             const filteredPool = playlist.default
                 ? filteredSongs
@@ -3210,17 +3026,7 @@
                 });
             }
 
-            playlistTrackListCache.delete(cacheKey);
-            playlistTrackListCache.set(cacheKey, result);
-            while (playlistTrackListCache.size > PLAYLIST_TRACK_CACHE_LIMIT) {
-                playlistTrackListCache.delete(playlistTrackListCache.keys().next().value);
-            }
-            return result;
-        }
-
-        function getPlayingPlaylist() {
-            if (!playingPlaylistId) return null;
-            return playlists.find(p => p.id === playingPlaylistId) || null;
+            return playlistTrackListCache.set(cacheKey, result);
         }
 
         function getCurrentPlayerTrackKey() {
@@ -3281,9 +3087,10 @@
         }
 
         function renderPlaylistSelection() {
-            const grid = document.getElementById('playlist-card-grid');
+            const grid = uiRef('playlist-card-grid');
             if (!grid) return;
             grid.innerHTML = '';
+            const fragment = document.createDocumentFragment();
             playlists.forEach(playlist => {
                 const card = document.createElement('section');
                 const isPlaying = playlist.id === playingPlaylistId;
@@ -3344,14 +3151,15 @@
                 }
 
                 card.append(main, actions);
-                grid.appendChild(card);
+                fragment.appendChild(card);
             });
             if (playlists.length === 0) {
                 const empty = document.createElement('div');
                 empty.className = 'playlist-empty';
                 empty.textContent = '再生リストがありません。';
-                grid.appendChild(empty);
+                fragment.appendChild(empty);
             }
+            grid.appendChild(fragment);
         }
 
         function makePlaylistId() {
@@ -3485,9 +3293,10 @@
                 const vocalList = document.createElement('div');
                 vocalList.className = 'playlist-picker-vocal-list';
                 mVocals.forEach(v => {
+                    const vocalName = getVocalDisplayName(v);
                     const vocalLabel = document.createElement('label');
                     vocalLabel.className = 'playlist-picker-vocal-option';
-                    vocalLabel.title = getVocalDisplayName(v);
+                    vocalLabel.title = vocalName;
 
                     const checkbox = document.createElement('input');
                     checkbox.type = 'checkbox';
@@ -3500,7 +3309,7 @@
 
                     const labelText = document.createElement('span');
                     labelText.className = 'playlist-picker-vocal-label';
-                    labelText.textContent = getVocalDisplayName(v);
+                    labelText.textContent = vocalName;
 
                     vocalLabel.append(checkbox, labelText);
                     vocalList.appendChild(vocalLabel);
@@ -3527,47 +3336,12 @@
 
             const terms = normalizeSearchText(playlistPickerSearchTerm).split(/\s+/).filter(Boolean);
             const visible = terms.length
-                ? musics.filter(m => terms.every(term => m._pickerSearchText.includes(term)))
+                ? musics.filter(m => terms.every(term => m._searchText.includes(term)))
                 : musics;
 
-            disconnectProgressiveObserver(playlistPickerRenderState);
-            container.innerHTML = '';
-            playlistPickerRenderState.items = visible;
-
-            const appendPickerItems = () => {
-                const batchSize = playlistPickerRenderState.nextIndex === 0 ? PICKER_INITIAL_BATCH : PICKER_APPEND_BATCH;
-                const end = Math.min(playlistPickerRenderState.nextIndex + batchSize, playlistPickerRenderState.items.length);
-                const fragment = document.createDocumentFragment();
-                for (let i = playlistPickerRenderState.nextIndex; i < end; i++) {
-                    fragment.appendChild(createPlaylistPickerItem(playlistPickerRenderState.items[i]));
-                }
-                playlistPickerRenderState.nextIndex = end;
-                if (playlistPickerRenderState.sentinel && playlistPickerRenderState.sentinel.parentNode === container) {
-                    container.insertBefore(fragment, playlistPickerRenderState.sentinel);
-                } else {
-                    container.appendChild(fragment);
-                }
-                if (playlistPickerRenderState.nextIndex >= playlistPickerRenderState.items.length) {
-                    if (playlistPickerRenderState.observer) {
-                        playlistPickerRenderState.observer.disconnect();
-                        playlistPickerRenderState.observer = null;
-                    }
-                    if (playlistPickerRenderState.sentinel?.parentNode === container) playlistPickerRenderState.sentinel.remove();
-                    playlistPickerRenderState.sentinel = null;
-                }
-                updatePlaylistPickerCounts();
-            };
-
-            appendPickerItems();
-            if (playlistPickerRenderState.nextIndex < playlistPickerRenderState.items.length) {
-                const sentinel = document.createElement('div');
-                sentinel.className = 'music-list-render-sentinel';
-                playlistPickerRenderState.sentinel = sentinel;
-                container.appendChild(sentinel);
-                if (!createProgressiveObserver(playlistPickerRenderState, sentinel, appendPickerItems)) {
-                    while (playlistPickerRenderState.nextIndex < playlistPickerRenderState.items.length) appendPickerItems();
-                }
-            }
+            renderProgressiveList(container, playlistPickerRenderState, visible,
+                PICKER_INITIAL_BATCH, PICKER_APPEND_BATCH,
+                (m) => createPlaylistPickerItem(m), updatePlaylistPickerCounts);
         }
 
         function schedulePlaylistPickerSearchRender() {
@@ -3578,14 +3352,19 @@
             }, 140);
         }
 
+        const pickerSongIdByKey = new Map();
         function updatePlaylistPickerCounts() {
             const countEl = document.getElementById('playlist-picker-count');
             const selectedEl = document.getElementById('playlist-picker-selected-count');
             // Count distinct songs, not vocal variants of the same song.
             const songIds = new Set();
             playlistPickerSelectedIds.forEach(key => {
-                const parsed = parsePlaylistTrackKey(key);
-                if (parsed) songIds.add(parsed.songId);
+                let songId = pickerSongIdByKey.get(key);
+                if (songId === undefined) {
+                    songId = parsePlaylistTrackKey(key)?.songId || '';
+                    pickerSongIdByKey.set(key, songId);
+                }
+                if (songId) songIds.add(songId);
             });
             const count = songIds.size;
             if (countEl) countEl.textContent = `${count}曲選択`;
@@ -3630,26 +3409,12 @@
             const songIds = [...new Set(tracks.map(t => t.songId))];
 
             if (playlistPickerMode === 'create') {
-                const id = makePlaylistId();
-                playlists.push({
-                    id,
+                playlists.push(Core.createPlaylist({
+                    id: makePlaylistId(),
                     name: name || '新しい再生リスト',
-                    default: false,
                     songIds,
-                    tracks,
-                    searchTerm: '',
-                    searchOperator: 'and',
-                    publishedFrom: '',
-                    publishedTo: '',
-                    activeTag: [],
-                    activeWritten: 'all',
-                    selectedChars: [],
-                    sortKey: 'publishedAt',
-                    sortOrder: 'desc',
-                    sortDiff: 'easy',
-                    shuffle: false,
-                    repeatMode: 'none'
-                });
+                    tracks
+                }));
                 savePlaylists();
                 closePlaylistPicker();
                 renderPlaylistSelection();
@@ -3684,56 +3449,8 @@
             openPlaylistPicker('edit', playlist.id, 'active');
         }
 
-        function utf8ToBase64(value) {
-            const bytes = new TextEncoder().encode(value);
-            let binary = '';
-            const chunkSize = 0x8000;
-            for (let i = 0; i < bytes.length; i += chunkSize) {
-                binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
-            }
-            return btoa(binary);
-        }
-
-        function base64ToUtf8(base64) {
-            const binary = atob(base64);
-            const bytes = new Uint8Array(binary.length);
-            for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-            return new TextDecoder().decode(bytes);
-        }
-
-        function normalizeBase64Input(value) {
-            return String(value || '').replace(/\s+/g, '');
-        }
-
-        function buildPlaylistSharePayload(playlist) {
-            return {
-                format: 'sekai-music-playlist',
-                version: 2,
-                playlist: {
-                    name: playlist.name,
-                    songIds: Array.from(new Set((playlist.songIds || []).map(String))),
-                    tracks: Array.isArray(playlist.tracks)
-                        ? playlist.tracks.map(t => ({ songId: String(t.songId), vocalKey: String(t.vocalKey) }))
-                        : [],
-                    searchTerm: playlist.searchTerm || '',
-                    searchOperator: playlist.searchOperator || 'and',
-                    publishedFrom: playlist.publishedFrom || '',
-                    publishedTo: playlist.publishedTo || '',
-                    activeTag: Array.isArray(playlist.activeTag) ? playlist.activeTag.map(String) : [],
-                    activeWritten: playlist.activeWritten || 'all',
-                    selectedChars: Array.isArray(playlist.selectedChars) ? playlist.selectedChars.map(String) : [],
-                    sortKey: playlist.sortKey || 'publishedAt',
-                    sortOrder: playlist.sortOrder || 'desc',
-                    sortDiff: playlist.sortDiff || 'easy',
-                    shuffle: !!playlist.shuffle,
-                    repeatMode: playlist.repeatMode || 'none'
-                }
-            };
-        }
-
         function encodePlaylistForSharing(playlist) {
-            if (!playlist || playlist.default) return '';
-            return utf8ToBase64(JSON.stringify(buildPlaylistSharePayload(playlist)));
+            return Core.encodePlaylistForSharing(playlist);
         }
 
         function openPlaylistShareModal(mode, targetId = null) {
@@ -3746,7 +3463,6 @@
             if (!modal || !title || !help || !textarea || !copyBtn || !importBtn) return;
 
             playlistShareMode = mode === 'export' ? 'export' : 'import';
-            playlistShareTargetId = targetId;
 
             const playlist = targetId ? playlists.find(p => p.id === targetId) : null;
             if (playlistShareMode === 'export') {
@@ -3776,7 +3492,6 @@
                 setOverlayOpen(modal, false);
                 releaseBodyScroll();
             }
-            playlistShareTargetId = null;
             playlistShareMode = 'import';
         }
 
@@ -3801,7 +3516,7 @@
 
         function importPlaylistFromShareCode() {
             const textarea = document.getElementById('playlist-share-textarea');
-            const rawInput = normalizeBase64Input(textarea?.value);
+            const rawInput = Core.normalizeBase64Input(textarea?.value);
             if (!dataComplete) {
                 showToast('データの一部が読み込めていないため、インポートできません。再読み込みしてからお試しください。');
                 return;
@@ -3812,12 +3527,7 @@
                 return;
             }
             try {
-                const decoded = base64ToUtf8(rawInput);
-                const payload = JSON.parse(decoded);
-                const supportedVersion = payload?.format === 'sekai-music-playlist' && (payload.version === 1 || payload.version === 2);
-                if (!supportedVersion || !payload.playlist || typeof payload.playlist !== 'object') {
-                    throw new Error('unsupported format');
-                }
+                const payload = Core.decodePlaylistShareCode(rawInput);
 
                 const normalized = normalizeStoredPlaylist({
                     ...payload.playlist,
@@ -3828,7 +3538,7 @@
 
                 const sourceIds = Array.isArray(payload.playlist.songIds) ? payload.playlist.songIds.map(String) : [];
                 const sourceTracks = Array.isArray(payload.playlist.tracks) ? payload.playlist.tracks : [];
-                const missingSongIds = [...new Set(sourceIds)].filter(id => !musics.some(m => String(m.id) === id));
+                const missingSongIds = [...new Set(sourceIds)].filter(id => !musicIdSet.has(id));
                 let missingTrackCount = 0;
                 if (payload.version === 2 && sourceTracks.length > 0) {
                     const validNormalizedKeys = new Set(normalized.tracks.map(t => makePlaylistTrackKey(t.songId, t.vocalKey)));
@@ -3860,51 +3570,12 @@
         function loadSpeechSettings() {
             try {
                 const raw = safeStorage.get('speechInfoSettings');
-                if (raw) {
-                    const parsed = JSON.parse(raw);
-                    if (parsed && typeof parsed === 'object') {
-                        const validKeys = Object.keys(SPEECH_ITEM_LABELS);
-                        const savedOrder = Array.isArray(parsed.order) ? parsed.order.filter(k => validKeys.includes(k)) : [];
-                        const order = [...savedOrder, ...DEFAULT_SPEECH_SETTINGS.order.filter(k => !savedOrder.includes(k))];
-                        return {
-                            ...DEFAULT_SPEECH_SETTINGS,
-                            enabled: parsed.enabled !== false,
-                            rate: typeof parsed.rate === 'number' ? Math.max(0.75, Math.min(1.25, parsed.rate)) : 1.0,
-                            title: parsed.title !== false,
-                            musicId: parsed.musicId !== false,
-                            unitTag: parsed.unitTag !== false,
-                            credits: parsed.credits !== false,
-                            publishedAt: parsed.publishedAt !== false,
-                            vocalCharacters: parsed.vocalCharacters !== false,
-                            order,
-                            timing: parsed.timing === 'end' ? 'end' : 'start'
-                        };
-                    }
-                }
+                if (raw) return Core.normalizeSpeechSettings(JSON.parse(raw));
             } catch (e) {}
-            return { ...DEFAULT_SPEECH_SETTINGS, order: [...DEFAULT_SPEECH_SETTINGS.order] };
+            return Core.normalizeSpeechSettings(null);
         }
 
         let speechInfoSettings = loadSpeechSettings();
-
-        const TAG_DEF = [
-            { id: 'all', icon: 'apps', label: '全て' },
-            { id: 'vocaloid', icon: 'mic', label: 'バチャシン' },
-            { id: 'light_music_club', icon: 'music_note', label: 'レオニ' },
-            { id: 'idol', icon: 'favorite', label: 'モモジャン' },
-            { id: 'street', icon: 'headset', label: 'ビビバス' },
-            { id: 'theme_park', icon: 'attractions', label: 'ワンダショ' },
-            { id: 'school_refusal', icon: 'nightlight_round', label: 'ニーゴ' },
-            { id: 'other', icon: 'more_horiz', label: 'その他' }
-        ];
-
-        const WRITTEN_DEF = [
-            { id: 'all', icon: 'apps', label: '全て' },
-            { id: 'newly', icon: 'new_releases', label: '書き下ろし' },
-            { id: 'cover', icon: 'library_music', label: 'カバー' }
-        ];
-
-        const DIFF_ORDER = ['easy', 'normal', 'hard', 'expert', 'master', 'append'];
 
         function updateRepeatShuffleUI() {
             const btnShuffle = document.getElementById('p-btn-shuffle');
@@ -3971,76 +3642,13 @@
         }
 
         function buildMusicPerformanceIndexes() {
-            musicById = new Map();
-            musicIdSet = new Set();
             filterResultCache.clear();
             playlistTrackListCache.clear();
-
-            musics.forEach(m => {
-                const id = String(m.id);
-                musicById.set(id, m);
-                musicIdSet.add(id);
-                const textParts = [m.title, m.pronunciation, m.lyricist, m.composer, m.arranger];
-                const vocalText = (vocalMap.get(m.id) || []).map(getVocalDisplayName).join(' ');
-                // Search covers id + vocal names too, exactly like the picker search.
-                m._searchText = normalizeSearchText([...textParts, String(m.id), vocalText].map(v => String(v ?? '')).join(' '));
-                m._pickerSearchText = m._searchText;
-                m._sortTitle = String(m.pronunciation || m.title || '');
-                m._publishedAt = m.publishedAt || 0;
-                m._tagSet = new Set((tagMap.get(m.id) || []).map(String));
-                m._characterKeys = new Set();
-                m._vocalCharacterKeySets = (vocalMap.get(m.id) || []).map(v => {
-                    const keys = new Set();
-                    (Array.isArray(v.characters) ? v.characters : []).forEach(c => {
-                        if (!c || typeof c !== 'object') return;
-                        const type = c.characterType === 'game_character' ? 'game' : 'outside';
-                        const key = `${type}_${c.characterId}`;
-                        keys.add(key);
-                        m._characterKeys.add(key);
-                    });
-                    return keys;
-                });
-                m._difficultyLevels = Object.create(null);
-                const d = diffMap.get(m.id) || {};
-                Object.keys(d).forEach(key => {
-                    m._difficultyLevels[key] = d[key];
-                });
-                const tagId = (tagMap.get(m.id) || []).find(t => String(t) !== 'all') || 'other';
-                m._tagLabel = TAG_DEF.find(t => t.id === tagId)?.label || 'その他';
+            const indexed = Core.indexMusics(musics, {
+                vocalMap, tagMap, diffMap, vocalDisplayName: getVocalDisplayName
             });
-        }
-
-        function makeFilterCacheKey(search, searchMode, aTag, aWritten, sChars, sKey, sOrder, sDiff, publishedFromValue, publishedToValue) {
-            const tags = aTag instanceof Set ? [...aTag].sort() : [String(aTag ?? 'all')];
-            const chars = sChars instanceof Set ? [...sChars].sort() : [];
-            return JSON.stringify([
-                String(search || ''),
-                ['and', 'or', 'nand', 'nor'].includes(searchMode) ? searchMode : 'and',
-                tags,
-                String(aWritten || 'all'),
-                chars,
-                String(sKey || 'publishedAt'),
-                String(sOrder || 'desc'),
-                String(sDiff || 'easy'),
-                String(publishedFromValue || ''),
-                String(publishedToValue || '')
-            ]);
-        }
-
-        function getCachedFilterResult(key) {
-            const cached = filterResultCache.get(key);
-            if (!cached) return null;
-            filterResultCache.delete(key);
-            filterResultCache.set(key, cached);
-            return cached;
-        }
-
-        function setCachedFilterResult(key, value) {
-            filterResultCache.delete(key);
-            filterResultCache.set(key, value);
-            while (filterResultCache.size > FILTER_CACHE_LIMIT) {
-                filterResultCache.delete(filterResultCache.keys().next().value);
-            }
+            musicById = indexed.musicById;
+            musicIdSet = indexed.musicIdSet;
         }
 
         // Visible banner for partial data failures (non-required files fell back
@@ -4084,6 +3692,10 @@
             let loaded = false;
             try {
                 initializeOverlays();
+                if (!window.AppCore) {
+                    showLoadingFailure('アプリの読み込みに失敗しました。再読み込みしてください。');
+                    return;
+                }
                 if (typeof window.PlaybackEngine !== 'function') {
                     showLoadingFailure('再生エンジンの読み込みに失敗しました。再読み込みしてください。');
                     return;
@@ -4189,7 +3801,6 @@
                 setupPlayerUI();
                 updateRepeatShuffleUI();
                 renderList();
-                renderPlayerList();
                 restorePlaybackState();
                 syncPlaybackUI();
                 updatePositionUI(true);
@@ -4202,50 +3813,6 @@
                 if (loaded && loadingEl) loadingEl.style.display = 'none';
             }
         }
-        const getJacketUrl = (id) => {
-            const numericId = Number(id);
-            if (!Number.isFinite(numericId) || numericId <= 0) return TRANSPARENT_GIF;
-            const pad = String(Math.trunc(numericId)).padStart(3, '0');
-            return `${ASSET_BASE}/music/jacket/jacket_s_${pad}/jacket_s_${pad}.webp`;
-        };
-
-        const formatDate = (ms) => {
-            if (!ms) return '-';
-            const d = new Date(ms);
-            return `${d.getFullYear()}/${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getDate()).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
-        };
-
-        const formatTime = (sec) => {
-            if (isNaN(sec) || !isFinite(sec)) return '0:00';
-            const m = Math.floor(sec / 60);
-            const s = Math.floor(sec % 60);
-            return `${m}:${s.toString().padStart(2, '0')}`;
-        };
-
-        const formatSpeechDate = (ms) => {
-            if (!ms) return '未設定';
-            const d = new Date(ms);
-            if (isNaN(d.getTime())) return '未設定';
-            return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日 ${d.getHours()}時${d.getMinutes()}分`;
-        };
-
-        const getMusicVocalCharacterNames = (vocal) => {
-            const names = [];
-            (vocal?.characters || []).forEach(c => {
-                if (c.characterType === 'game_character') {
-                    const gc = gameCharMap.get(c.characterId);
-                    const name = gc ? `${gc.firstName || ''}${gc.givenName || ''}` : '';
-                    if (name) names.push(name);
-                } else {
-                    const oc = outCharMap.get(c.characterId);
-                    if (oc?.name) names.push(oc.name);
-                }
-            });
-            return names.filter(Boolean);
-        };
-
-        const buildSpeechSentence = (label, value) => `${label}、${value}。`;
-
         function getPreferredJapaneseVoice() {
             if (!('speechSynthesis' in window) || typeof window.speechSynthesis.getVoices !== 'function') return null;
             const voices = window.speechSynthesis.getVoices() || [];
@@ -4391,7 +3958,6 @@
         // Background playback also attempts announcements; hiding the page
         // does not cancel a speaking or scheduled announcement.
         let speechJob = null;
-        let speechJobSequence = 0;
         let speechUnlocked = false;
         let speechUnlockInProgress = false;
         let speechUnlockTimer = null;
@@ -4419,59 +3985,15 @@
         }
 
         function buildSpeechParts(music, vocal) {
-            if (!music) return [];
-            const adjustText = (text) => {
-                if (!text) return '未設定';
-                let t = String(text);
-                t = t.replace(/[A-Z]{2,}/g, m => m.charAt(0) + m.slice(1).toLowerCase());
-                t = t.replace(/[*_~・]/g, ' ');
-                t = t.replace(/\b0+(\d+)\b/g, '$1');
-                return t;
-            };
-
-            const partMap = {
-                title: () => speechInfoSettings.title ? buildSpeechSentence('タイトル', adjustText(music.pronunciation || music.title || '未設定')) : null,
-                musicId: () => speechInfoSettings.musicId ? buildSpeechSentence('楽曲ID', music.id ?? '未設定') : null,
-                unitTag: () => speechInfoSettings.unitTag ? buildSpeechSentence('ユニットタグ', getTagName(music.id)) : null,
-                credits: () => {
-                    if (!speechInfoSettings.credits) return null;
-                    return `作詞、${adjustText(music.lyricist)}。作曲、${adjustText(music.composer)}。編曲、${adjustText(music.arranger)}。`;
-                },
-                publishedAt: () => speechInfoSettings.publishedAt ? buildSpeechSentence('公開日時', formatSpeechDate(music.publishedAt)) : null,
-                vocalCharacters: () => {
-                    if (!speechInfoSettings.vocalCharacters) return null;
-                    const names = getMusicVocalCharacterNames(vocal);
-                    return buildSpeechSentence('現在再生中の歌唱キャラクター', names.length ? names.join('、') : '未設定');
-                }
-            };
-
-            return speechInfoSettings.order
-                .map(key => partMap[key] ? partMap[key]() : null)
-                .filter(Boolean);
+            return Core.buildSpeechParts(music, vocal, {
+                settings: speechInfoSettings,
+                tagName: music ? getTagName(music.id) : '',
+                characterNames: getMusicVocalCharacterNames(vocal)
+            });
         }
 
         function estimateSpeechDuration(text) {
-            const rate = Math.max(0.75, Math.min(1.25, speechInfoSettings.rate || 1));
-            const normalized = String(text || '').replace(/\s+/g, ' ').trim();
-            const chars = Array.from(normalized);
-            if (chars.length === 0) return 0;
-
-            let time = 0;
-            let punctuationCount = 0;
-            for (const ch of chars) {
-                if (/[。、，．,.!?！？:：;；]/.test(ch)) {
-                    time += 0.18;
-                    punctuationCount++;
-                } else if (/[A-Za-z0-9]/.test(ch)) {
-                    time += 0.085;
-                } else {
-                    time += 0.16;
-                }
-            }
-
-            const startup = 1.5;
-            const punctuationPause = Math.min(2.5, punctuationCount * 0.08);
-            return Math.max(3.0, (time / rate) + startup + punctuationPause);
+            return Core.estimateSpeechDuration(text, speechInfoSettings.rate);
         }
 
         function clearSpeechJobTimers(job) {
@@ -4482,6 +4004,32 @@
                     job[key] = null;
                 }
             });
+        }
+
+        function clearJobTimer(job, key) {
+            if (job && job[key] !== null) {
+                clearTimeout(job[key]);
+                job[key] = null;
+            }
+        }
+
+        function createSpeechUtterance(text, volume) {
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'ja-JP';
+            utterance.rate = Math.max(0.75, Math.min(1.25, speechInfoSettings.rate || 1.0));
+            utterance.pitch = 0.95;
+            utterance.volume = volume;
+            const voice = getPreferredJapaneseVoice();
+            if (voice) utterance.voice = voice;
+            return utterance;
+        }
+
+        function speakUtterance(synthesis, utterance) {
+            if (synthesis.speaking || synthesis.pending) {
+                try { synthesis.cancel(); } catch (e) { /* ignore */ }
+            }
+            if (synthesis.paused) synthesis.resume();
+            synthesis.speak(utterance);
         }
 
         function cancelSpeechUtterance() {
@@ -4510,7 +4058,6 @@
             cancelSpeechJob(true);
             if (!entry) return null;
             speechJob = {
-                id: ++speechJobSequence,
                 activationId: detail?.state?.activationId ?? playbackEngine?.state.activationId ?? 0,
                 entryKey: entry.key,
                 attempts: 0,
@@ -4576,14 +4123,8 @@
                 return false;
             }
 
-            if (job.endTimer !== null) {
-                clearTimeout(job.endTimer);
-                job.endTimer = null;
-            }
-            if (job.retryTimer !== null) {
-                clearTimeout(job.retryTimer);
-                job.retryTimer = null;
-            }
+            clearJobTimer(job, 'endTimer');
+            clearJobTimer(job, 'retryTimer');
             if (speechUnlockTimer !== null) {
                 clearTimeout(speechUnlockTimer);
                 speechUnlockTimer = null;
@@ -4592,17 +4133,7 @@
 
             // Exactly one utterance: replace an unlock/previous utterance.
             // This runs only after audio.play() has already been called.
-            if (synthesis.speaking || synthesis.pending) {
-                try { synthesis.cancel(); } catch (e) { /* ignore */ }
-            }
-
-            const utterance = new SpeechSynthesisUtterance(parts.join(' '));
-            utterance.lang = 'ja-JP';
-            utterance.rate = Math.max(0.75, Math.min(1.25, speechInfoSettings.rate || 1.0));
-            utterance.pitch = 0.95;
-            utterance.volume = 1;
-            const voice = getPreferredJapaneseVoice();
-            if (voice) utterance.voice = voice;
+            const utterance = createSpeechUtterance(parts.join(' '), 1);
 
             job.utterance = utterance;
             job.queued = true;
@@ -4614,10 +4145,7 @@
                 settled = true;
                 job.queued = false;
                 job.utterance = null;
-                if (job.watchTimer !== null) {
-                    clearTimeout(job.watchTimer);
-                    job.watchTimer = null;
-                }
+                clearJobTimer(job, 'watchTimer');
                 scheduleSpeechRetry(job);
             };
 
@@ -4626,24 +4154,15 @@
                 job.started = true;
                 job.announced = true;
                 speechUnlocked = true;
-                if (job.watchTimer !== null) {
-                    clearTimeout(job.watchTimer);
-                    job.watchTimer = null;
-                }
-                if (job.retryTimer !== null) {
-                    clearTimeout(job.retryTimer);
-                    job.retryTimer = null;
-                }
+                clearJobTimer(job, 'watchTimer');
+                clearJobTimer(job, 'retryTimer');
             };
             utterance.onend = () => {
                 if (!isSpeechJobCurrent(job) || job.utterance !== utterance) return;
                 settled = true;
                 job.queued = false;
                 job.utterance = null;
-                if (job.watchTimer !== null) {
-                    clearTimeout(job.watchTimer);
-                    job.watchTimer = null;
-                }
+                clearJobTimer(job, 'watchTimer');
                 if (job.started) job.announced = true;
                 else scheduleSpeechRetry(job);
             };
@@ -4653,8 +4172,7 @@
             };
 
             try {
-                if (synthesis.paused) synthesis.resume();
-                synthesis.speak(utterance);
+                speakUtterance(synthesis, utterance);
             } catch (e) {
                 fail();
                 return false;
@@ -4701,10 +4219,7 @@
 
         function scheduleEndSpeech(job) {
             if (!isSpeechJobCurrent(job) || !speechInfoSettings.enabled || job.announced || job.queued) return false;
-            if (job.endTimer !== null) {
-                clearTimeout(job.endTimer);
-                job.endTimer = null;
-            }
+            clearJobTimer(job, 'endTimer');
             const startAt = speechEndStartAt(job);
             if (startAt === null) return false;
             if (startAt < 0) {
@@ -4767,17 +4282,7 @@
             const parts = entry ? buildSpeechParts(entry.payload?.music, entry.payload?.vocal) : [];
             const unlockText = parts.join(' ') || '読み上げを開始します。';
             speechUnlockInProgress = true;
-            if (synthesis.speaking || synthesis.pending) {
-                try { synthesis.cancel(); } catch (e) { /* ignore */ }
-            }
-
-            const utterance = new SpeechSynthesisUtterance(unlockText);
-            utterance.lang = 'ja-JP';
-            utterance.rate = Math.max(0.75, Math.min(1.25, speechInfoSettings.rate || 1.0));
-            utterance.pitch = 0.95;
-            utterance.volume = 0;
-            const voice = getPreferredJapaneseVoice();
-            if (voice) utterance.voice = voice;
+            const utterance = createSpeechUtterance(unlockText, 0);
 
             let finished = false;
             const finish = (success, cancelUtterance = false) => {
@@ -4798,8 +4303,7 @@
             utterance.onerror = () => finish(false, false);
 
             try {
-                if (synthesis.paused) synthesis.resume();
-                synthesis.speak(utterance);
+                speakUtterance(synthesis, utterance);
             } catch (e) {
                 finish(false, false);
                 return false;
@@ -4849,13 +4353,7 @@
             }
         }
 
-        const getTagName = (musicId) => {
-            const music = musicById.get(String(musicId));
-            if (music?._tagLabel) return music._tagLabel;
-            const mTags = tagMap.get(musicId) || [];
-            const tagId = mTags.find(t => t !== 'all') || 'other';
-            return TAG_DEF.find(t => t.id === tagId)?.label || 'その他';
-        };
+        const getTagName = (musicId) => Core.tagLabel(musicById.get(String(musicId)), tagMap);
 
         const getMeta = (music, sKey, sDiff) => {
             let text = '';
@@ -4883,18 +4381,8 @@
             return { text, html };
         };
         
-        const getAudioBaseUrl = (vocal) => {
-            const name = vocal?.assetbundleName ? String(vocal.assetbundleName).trim() : '';
-            if (!name) return '';
-            const encoded = encodeURIComponent(name);
-            return `${ASSET_BASE}/music/long/${encoded}/${encoded}.mp3`;
-        };
-
         function getDefaultVocal(music, mVocals) {
-            if (!mVocals || mVocals.length === 0) return null;
-            const targetVocal = mVocals.find(v => v.musicVocalType === defaultVocalPref);
-            if (targetVocal) return targetVocal;
-            return mVocals[0];
+            return Core.defaultVocal(mVocals, defaultVocalPref);
         }
 
         // ミニプレイヤー文字の自動スクロール判定。可視時かつ長文のときだけ1回測定する。
@@ -4966,22 +4454,24 @@
 
 
         function setupUI() {
-            const listViewCont = document.getElementById('list-view-container');
-            const playerViewCont = document.getElementById('player-view-container');
-            const settingsViewCont = document.getElementById('settings-view-container');
-            const speechSettingsViewCont = document.getElementById('speech-settings-view-container');
-            const listOnlyControls = document.getElementById('list-only-controls');
-            const playerOnlyControls = document.getElementById('player-only-controls');
-            const menuToggleBtn = document.getElementById('menu-toggle-btn');
-            const menuToggleIcon = document.getElementById('menu-toggle-icon');
-            const sideMenu = document.getElementById('side-menu');
-            const sideMenuOverlay = document.getElementById('side-menu-overlay');
-            const sideMenuClose = document.getElementById('side-menu-close');
-            const menuViewList = document.getElementById('menu-view-list');
-            const menuViewPlayer = document.getElementById('menu-view-player');
-            const menuViewSettings = document.getElementById('menu-view-settings');
-            const btnViewList = menuViewList;
-            const btnViewPlayer = menuViewPlayer;
+            const views = {
+                list: uiRef('list-view-container'),
+                player: uiRef('player-view-container'),
+                settings: uiRef('settings-view-container'),
+                speech: uiRef('speech-settings-view-container')
+            };
+            const listOnlyControls = uiRef('list-only-controls');
+            const playerOnlyControls = uiRef('player-only-controls');
+            const menuToggleBtn = uiRef('menu-toggle-btn');
+            const menuToggleIcon = uiRef('menu-toggle-icon');
+            const sideMenu = uiRef('side-menu');
+            const sideMenuOverlay = uiRef('side-menu-overlay');
+            const sideMenuClose = uiRef('side-menu-close');
+            const menuButtons = {
+                list: uiRef('menu-view-list'),
+                player: uiRef('menu-view-player'),
+                settings: uiRef('menu-view-settings')
+            };
 
             let sideMenuScrollLocked = false;
             const closeSideMenu = () => {
@@ -4994,6 +4484,8 @@
                 if (menuToggleIcon) menuToggleIcon.textContent = 'menu';
                 if (sideMenuScrollLocked) { releaseBodyScroll(); sideMenuScrollLocked = false; }
             };
+            // openDetail (outside this closure) also needs to close the menu.
+            closeSideMenuFromOutside = closeSideMenu;
 
             const openSideMenu = () => {
                 if (sideMenu) setOverlayOpen(sideMenu, true, sideMenuClose);
@@ -5006,233 +4498,108 @@
                 if (!sideMenuScrollLocked) { lockBodyScroll(); sideMenuScrollLocked = true; }
             };
 
-            const toggleSideMenu = () => {
-                if (sideMenu && sideMenu.classList.contains('show')) closeSideMenu();
-                else openSideMenu();
-            };
-
             const syncMenuActive = (view) => {
-                if (menuViewList) menuViewList.classList.toggle('active', view === 'list');
-                if (menuViewPlayer) menuViewPlayer.classList.toggle('active', view === 'player');
-                if (menuViewSettings) menuViewSettings.classList.toggle('active', view === 'settings');
+                const activeKey = view === 'speech' ? 'settings' : view;
+                Object.entries(menuButtons).forEach(([key, btn]) => {
+                    if (btn) btn.classList.toggle('active', key === activeKey);
+                });
             };
-
             syncMenuActive('list');
 
-            if (menuToggleBtn) menuToggleBtn.addEventListener('click', toggleSideMenu);
+            if (menuToggleBtn) {
+                menuToggleBtn.addEventListener('click', () => {
+                    if (sideMenu && sideMenu.classList.contains('show')) closeSideMenu();
+                    else openSideMenu();
+                });
+            }
             if (sideMenuClose) sideMenuClose.addEventListener('click', closeSideMenu);
             if (sideMenuOverlay) sideMenuOverlay.addEventListener('click', closeSideMenu);
 
-            btnViewList.addEventListener('click', () => {
-                btnViewPlayer.classList.remove('active');
-                btnViewList.classList.add('active');
-                listViewCont.style.display = 'block';
-                playerViewCont.style.display = 'none';
-                settingsViewCont.style.display = 'none';
-                speechSettingsViewCont.style.display = 'none';
-
-                listOnlyControls.style.display = 'flex';
-                playerOnlyControls.style.display = 'none';
-
-                document.getElementById('filter-panel').classList.remove('show');
-                document.getElementById('p-filter-panel').classList.remove('show');
-
-                syncListDraftFromActive();
-                syncListPanelUI();
-                renderList();
+            // Single view-switching path. Every transition sets all four
+            // containers and both header control groups, so no stale control
+            // visibility can survive a transition (the old Escape-from-
+            // settings path left the list controls hidden).
+            const showView = (view, options = {}) => {
+                Object.entries(views).forEach(([key, el]) => {
+                    el.style.display = key === view ? 'block' : 'none';
+                });
+                listOnlyControls.style.display = view === 'list' ? 'flex' : 'none';
+                playerOnlyControls.style.display = view === 'player' ? 'flex' : 'none';
+                uiRef('filter-panel').classList.remove('show');
+                uiRef('p-filter-panel').classList.remove('show');
+                if (view === 'list') {
+                    syncDraftFromActive(listFilter);
+                    syncFilterPanelUI(listFilter);
+                    renderList();
+                } else if (view === 'player') {
+                    if (options.activePlaylist) showActivePlaylistView();
+                    else showPlaylistSelectionView();
+                } else {
+                    updateSpeechSettingsUI();
+                    window.scrollTo({ top: 0, behavior: 'auto' });
+                }
                 updateMiniPlayerVisibility();
-                syncMenuActive('list');
+                syncMenuActive(view);
                 closeSideMenu();
-            });
+            };
 
-            btnViewPlayer.addEventListener('click', () => {
-                btnViewList.classList.remove('active');
-                btnViewPlayer.classList.add('active');
-                listViewCont.style.display = 'none';
-                playerViewCont.style.display = 'block';
-                settingsViewCont.style.display = 'none';
-                speechSettingsViewCont.style.display = 'none';
-
-                listOnlyControls.style.display = 'none';
-                playerOnlyControls.style.display = 'flex';
-
-                document.getElementById('filter-panel').classList.remove('show');
-                document.getElementById('p-filter-panel').classList.remove('show');
-
-                showPlaylistSelectionView();
-                updateMiniPlayerVisibility();
-                syncMenuActive('player');
-                closeSideMenu();
-            });
+            menuButtons.list.addEventListener('click', () => showView('list'));
+            menuButtons.player.addEventListener('click', () => showView('player'));
+            if (menuButtons.settings) {
+                menuButtons.settings.addEventListener('click', () => showView('settings'));
+            }
+            const openSpeechDetails = uiRef('open-speech-details');
+            if (openSpeechDetails) {
+                openSpeechDetails.addEventListener('click', () => showView('speech'));
+            }
+            const speechSettingsBack = uiRef('speech-settings-back');
+            if (speechSettingsBack) {
+                speechSettingsBack.addEventListener('click', () => showView('settings'));
+            }
+            window.openSettingsModal = () => showView('settings');
+            window.closeSettingsModal = () => {
+                views.settings.style.display = 'none';
+                views.speech.style.display = 'none';
+            };
 
             const layoutBtns = [
                 { id: 'btn-layout-1', name: 'layout-1' },
                 { id: 'btn-layout-3', name: 'layout-3' },
                 { id: 'btn-layout-5', name: 'layout-5' }
-            ];
-
+            ].map(item => ({ ...item, el: uiRef(item.id) }));
             layoutBtns.forEach(item => {
-                const btnEl = document.getElementById(item.id);
-                btnEl.addEventListener('click', () => {
-                    layoutBtns.forEach(b => document.getElementById(b.id).classList.remove('active'));
-                    btnEl.classList.add('active');
-                    const list = document.getElementById('music-list');
-                    list.className = `list-container ${item.name}`;
-                    currentLayout = item.name;
+                item.el.addEventListener('click', () => {
+                    layoutBtns.forEach(b => b.el.classList.remove('active'));
+                    item.el.classList.add('active');
+                    uiRef('music-list').className = `list-container ${item.name}`;
                 });
             });
 
-            document.getElementById('btn-filter').addEventListener('click', () => {
+            uiRef('btn-filter').addEventListener('click', () => {
                 openListPanel();
-                document.getElementById('p-filter-panel').classList.remove('show');
+                uiRef('p-filter-panel').classList.remove('show');
             });
+            uiRef('btn-reset-list-filters').addEventListener('click', resetListDraft);
+            uiRef('btn-apply-list-filters').addEventListener('click', applyListDraft);
+            buildFilterPanel(listFilter);
 
-            document.getElementById('btn-reset-list-filters').addEventListener('click', resetListDraft);
-            document.getElementById('btn-apply-list-filters').addEventListener('click', applyListDraft);
-
-            const tagContainer = document.getElementById('tag-filters');
-            TAG_DEF.forEach(t => {
-                const chip = document.createElement('div');
-                chip.className = 'chip';
-                chip.innerHTML = `<span class="material-icons-round">${t.icon}</span>${t.label}`;
-                chip.onclick = () => {
-                    if (t.id === 'all') {
-                        draftActiveTag = new Set(['all']);
-                    } else {
-                        const next = new Set(draftActiveTag);
-                        next.delete('all');
-                        if (next.has(t.id)) next.delete(t.id);
-                        else next.add(t.id);
-                        draftActiveTag = next;
-                    }
-                    syncListPanelUI();
-                };
-                makeInteractiveElement(chip, t.label);
-                setPressed(chip, false);
-                tagContainer.appendChild(chip);
-            });
-
-            const writtenContainer = document.getElementById('written-filters');
-            WRITTEN_DEF.forEach(w => {
-                const chip = document.createElement('div');
-                chip.className = 'chip';
-                chip.innerHTML = `<span class="material-icons-round">${w.icon}</span>${w.label}`;
-                chip.onclick = () => {
-                    draftActiveWritten = w.id;
-                    syncListPanelUI();
-                };
-                makeInteractiveElement(chip, w.label);
-                setPressed(chip, false);
-                writtenContainer.appendChild(chip);
-            });
-
-            const searchInput = document.getElementById('search-input');
-            if (searchInput) {
-                searchInput.addEventListener('input', (e) => {
-                    draftSearchTerm = e.target.value.trim();
-                });
-            }
-            const searchOperatorSelect = document.getElementById('search-operator');
-            if (searchOperatorSelect) {
-                searchOperatorSelect.addEventListener('change', (e) => {
-                    draftSearchOperator = ['and', 'or', 'nand', 'nor'].includes(e.target.value) ? e.target.value : 'and';
-                    syncListPanelUI();
-                });
-            }
-
-            const publishedFromInput = document.getElementById('published-from');
-            if (publishedFromInput) {
-                publishedFromInput.addEventListener('change', (e) => {
-                    draftPublishedFrom = e.target.value;
-                });
-            }
-            const publishedToInput = document.getElementById('published-to');
-            if (publishedToInput) {
-                publishedToInput.addEventListener('change', (e) => {
-                    draftPublishedTo = e.target.value;
-                });
-            }
-
-            const gCharContainer = document.getElementById('game-char-filters');
-            gameChars.forEach(c => {
-                const div = document.createElement('div');
-                div.className = 'char-item';
-                div.innerHTML = `
-                    <img src="${escapeHTML(getCharacterImageUrl(c.id))}" alt="${escapeHTML((c.firstName || '') + (c.givenName || ''))}" loading="lazy" fetchpriority="low" decoding="async" onerror="handleImageError(this)">
-                    <span>${escapeHTML((c.firstName || '') + (c.givenName || ''))}</span>
-                `;
-                div.onclick = () => {
-                    const key = `game_${c.id}`;
-                    if (draftSelectedChars.has(key)) draftSelectedChars.delete(key);
-                    else draftSelectedChars.add(key);
-                    syncListPanelUI();
-                };
-                makeInteractiveElement(div, (c.firstName || '') + (c.givenName || ''));
-                setPressed(div, false);
-                gCharContainer.appendChild(div);
-            });
-
-            const oCharContainer = document.getElementById('outside-char-filters');
-            outsideChars.forEach(c => {
-                const chip = document.createElement('div');
-                chip.className = 'chip';
-                chip.textContent = c.name;
-                chip.onclick = () => {
-                    const key = `outside_${c.id}`;
-                    if (draftSelectedChars.has(key)) draftSelectedChars.delete(key);
-                    else draftSelectedChars.add(key);
-                    syncListPanelUI();
-                };
-                makeInteractiveElement(chip, c.name);
-                setPressed(chip, false);
-                oCharContainer.appendChild(chip);
-            });
-
-            const sortKeySelect = document.getElementById('sort-key');
-            const sortDiffSelect = document.getElementById('sort-diff');
-
-            sortKeySelect.addEventListener('change', (e) => {
-                draftSortKey = e.target.value;
-                syncListPanelUI();
-            });
-            sortDiffSelect.addEventListener('change', (e) => {
-                draftSortDiff = e.target.value;
-                syncListPanelUI();
-            });
-            document.getElementById('btn-sort-order').addEventListener('click', () => {
-                draftSortOrder = draftSortOrder === 'asc' ? 'desc' : 'asc';
-                syncListPanelUI();
-            });
-
-            const miniPlayer = document.getElementById('mini-player');
-            const miniInfoArea = document.getElementById('mini-info-area');
-            const miniPrev = document.getElementById('mini-btn-prev');
-            const miniBack10 = document.getElementById('mini-btn-back-10');
-            const miniPlay = document.getElementById('mini-play-pause-btn');
-            const miniForward10 = document.getElementById('mini-btn-forward-10');
-            const miniNext = document.getElementById('mini-next-btn');
-
+            const miniPlayer = uiRef('mini-player');
+            const miniInfoArea = uiRef('mini-info-area');
+            const openFromMiniPlayer = () => {
+                if (playingPlaylistId) {
+                    activePlaylistId = playingPlaylistId;
+                    showView('player', { activePlaylist: true });
+                } else if (currentMusic) {
+                    openDetail(currentMusic);
+                }
+            };
             if (miniPlayer) {
                 miniPlayer.addEventListener('click', (e) => {
                     if (e.target.closest('.mini-controls')) return;
-                    if (playingPlaylistId) {
-                        activePlaylistId = playingPlaylistId;
-                        btnViewPlayer.click();
-                        showActivePlaylistView();
-                    } else if (currentMusic) {
-                        openDetail(currentMusic);
-                    }
+                    openFromMiniPlayer();
                 });
             } else if (miniInfoArea) {
-                miniInfoArea.addEventListener('click', () => {
-                    if (playingPlaylistId) {
-                        activePlaylistId = playingPlaylistId;
-                        btnViewPlayer.click();
-                        showActivePlaylistView();
-                    } else if (currentMusic) {
-                        openDetail(currentMusic);
-                    }
-                });
+                miniInfoArea.addEventListener('click', openFromMiniPlayer);
             }
             if (miniInfoArea) {
                 miniInfoArea.addEventListener('keydown', (e) => {
@@ -5242,63 +4609,15 @@
                     }
                 });
             }
-            if (miniPrev) miniPrev.addEventListener('click', (e) => { e.stopPropagation(); playPreviousTrack(); });
-            if (miniBack10) miniBack10.addEventListener('click', (e) => {
-                e.stopPropagation();
-                seekPlaybackBy(-10);
-            });
-            if (miniPlay) miniPlay.addEventListener('click', (e) => { e.stopPropagation(); togglePlayback(); });
-            if (miniForward10) miniForward10.addEventListener('click', (e) => {
-                e.stopPropagation();
-                seekPlaybackBy(10);
-            });
-            if (miniNext) miniNext.addEventListener('click', (e) => { e.stopPropagation(); playNextTrack(); });
-
-            const defaultVocalSelect = document.getElementById('default-vocal-select');
-
-            const showSettingsView = () => {
-                listViewCont.style.display = 'none';
-                playerViewCont.style.display = 'none';
-                settingsViewCont.style.display = 'block';
-                speechSettingsViewCont.style.display = 'none';
-                listOnlyControls.style.display = 'none';
-                playerOnlyControls.style.display = 'none';
-                document.getElementById('filter-panel').classList.remove('show');
-                document.getElementById('p-filter-panel').classList.remove('show');
-                updateMiniPlayerVisibility();
-                updateSpeechSettingsUI();
-                syncMenuActive('settings');
-                window.scrollTo({ top: 0, behavior: 'auto' });
-                closeSideMenu();
+            const bindMiniButton = (id, action) => {
+                const el = uiRef(id);
+                if (el) el.addEventListener('click', (e) => { e.stopPropagation(); action(); });
             };
-
-            const showSpeechSettingsView = () => {
-                listViewCont.style.display = 'none';
-                playerViewCont.style.display = 'none';
-                settingsViewCont.style.display = 'none';
-                speechSettingsViewCont.style.display = 'block';
-                listOnlyControls.style.display = 'none';
-                playerOnlyControls.style.display = 'none';
-                updateMiniPlayerVisibility();
-                updateSpeechSettingsUI();
-                syncMenuActive('settings');
-                window.scrollTo({ top: 0, behavior: 'auto' });
-                closeSideMenu();
-            };
-
-            window.openSettingsModal = showSettingsView;
-            window.closeSettingsModal = () => {
-                settingsViewCont.style.display = 'none';
-                speechSettingsViewCont.style.display = 'none';
-            };
-
-            if (menuViewSettings) {
-                menuViewSettings.addEventListener('click', showSettingsView);
-            }
-            const openSpeechDetails = document.getElementById('open-speech-details');
-            if (openSpeechDetails) openSpeechDetails.addEventListener('click', showSpeechSettingsView);
-            const speechSettingsBack = document.getElementById('speech-settings-back');
-            if (speechSettingsBack) speechSettingsBack.addEventListener('click', showSettingsView);
+            bindMiniButton('mini-btn-prev', playPreviousTrack);
+            bindMiniButton('mini-btn-back-10', () => seekPlaybackBy(-10));
+            bindMiniButton('mini-play-pause-btn', togglePlayback);
+            bindMiniButton('mini-btn-forward-10', () => seekPlaybackBy(10));
+            bindMiniButton('mini-next-btn', playNextTrack);
 
             document.addEventListener('keydown', (e) => {
                 if (e.key === 'Tab') {
@@ -5333,18 +4652,17 @@
                         else if (top.id === 'detail-modal') closeDetailModal();
                         return;
                     }
-                    if (speechSettingsViewCont.style.display !== 'none') {
-                        showSettingsView();
-                    } else if (settingsViewCont.style.display !== 'none') {
-                        listViewCont.style.display = 'block';
-                        settingsViewCont.style.display = 'none';
-                        syncMenuActive('list');
+                    if (views.speech.style.display !== 'none') {
+                        showView('settings');
+                    } else if (views.settings.style.display !== 'none') {
+                        showView('list');
+                    } else {
+                        closeSideMenu();
                     }
-                    closeSideMenu();
                 }
             });
 
-            const skipTog = document.getElementById('skip-toggle');
+            const skipTog = uiRef('skip-toggle');
             if (skipTog) {
                 skipTog.checked = skipSilence;
                 skipTog.addEventListener('change', (e) => {
@@ -5353,7 +4671,7 @@
                 });
             }
 
-            const vocalSel = document.getElementById('default-vocal-select');
+            const vocalSel = uiRef('default-vocal-select');
             if (vocalSel) {
                 vocalSel.value = defaultVocalPref;
                 vocalSel.addEventListener('change', (e) => {
@@ -5366,7 +4684,7 @@
             initializeSpeechAnnouncer();
             updateSpeechSettingsUI();
 
-            const enabledToggle = document.getElementById('speech-enabled-toggle');
+            const enabledToggle = uiRef('speech-enabled-toggle');
             if (enabledToggle) {
                 enabledToggle.addEventListener('change', (e) => {
                     speechInfoSettings.enabled = e.target.checked;
@@ -5376,10 +4694,10 @@
                 });
             }
 
-            const rateSlider = document.getElementById('speech-rate-slider');
+            const rateSlider = uiRef('speech-rate-slider');
             if (rateSlider) {
                 rateSlider.addEventListener('input', (e) => {
-                    const display = document.getElementById('speech-rate-display');
+                    const display = uiRef('speech-rate-display');
                     if (display) display.textContent = e.target.value + 'x';
                 });
                 rateSlider.addEventListener('change', (e) => {
@@ -5389,16 +4707,8 @@
                 });
             }
 
-            const speechToggleMap = [
-                ['speech-title-toggle', 'title'],
-                ['speech-musicid-toggle', 'musicId'],
-                ['speech-unittag-toggle', 'unitTag'],
-                ['speech-credits-toggle', 'credits'],
-                ['speech-publishedat-toggle', 'publishedAt'],
-                ['speech-vocal-toggle', 'vocalCharacters']
-            ];
-            speechToggleMap.forEach(([id, key]) => {
-                const el = document.getElementById(id);
+            SPEECH_TOGGLE_MAP.forEach(([id, key]) => {
+                const el = uiRef(id);
                 if (!el) return;
                 el.addEventListener('change', (e) => {
                     speechInfoSettings[key] = e.target.checked;
@@ -5409,7 +4719,7 @@
             });
 
             ['speech-timing-start', 'speech-timing-end'].forEach(id => {
-                const el = document.getElementById(id);
+                const el = uiRef(id);
                 if (!el) return;
                 el.addEventListener('change', (e) => {
                     if (!e.target.checked) return;
@@ -5419,134 +4729,21 @@
                 });
             });
 
-            syncListDraftFromActive();
-            syncListPanelUI();
+            syncDraftFromActive(listFilter);
+            syncFilterPanelUI(listFilter);
             setupPlaybackListeners();
         }
 
-        
         function setupPlayerUI() {
-            document.getElementById('p-btn-filter').addEventListener('click', () => {
+            uiRef('p-btn-filter').addEventListener('click', () => {
                 openPlayerPanel();
-                document.getElementById('filter-panel').classList.remove('show');
+                uiRef('filter-panel').classList.remove('show');
             });
-
-            document.getElementById('btn-reset-player-filters').addEventListener('click', resetPlayerDraft);
-            document.getElementById('btn-apply-player-filters').addEventListener('click', applyPlayerDraft);
-
-            const pTagContainer = document.getElementById('p-tag-filters');
-            TAG_DEF.forEach(t => {
-                const chip = document.createElement('div');
-                chip.className = 'chip';
-                chip.innerHTML = `<span class="material-icons-round">${t.icon}</span>${t.label}`;
-                chip.onclick = () => {
-                    if (t.id === 'all') {
-                        p_draftActiveTag = new Set(['all']);
-                    } else {
-                        const next = new Set(p_draftActiveTag);
-                        next.delete('all');
-                        if (next.has(t.id)) next.delete(t.id);
-                        else next.add(t.id);
-                        p_draftActiveTag = next;
-                    }
-                    syncPlayerPanelUI();
-                };
-                makeInteractiveElement(chip, t.label);
-                setPressed(chip, false);
-                pTagContainer.appendChild(chip);
-            });
-
-            const pWrittenContainer = document.getElementById('p-written-filters');
-            WRITTEN_DEF.forEach(w => {
-                const chip = document.createElement('div');
-                chip.className = 'chip';
-                chip.innerHTML = `<span class="material-icons-round">${w.icon}</span>${w.label}`;
-                chip.onclick = () => {
-                    p_draftActiveWritten = w.id;
-                    syncPlayerPanelUI();
-                };
-                makeInteractiveElement(chip, w.label);
-                setPressed(chip, false);
-                pWrittenContainer.appendChild(chip);
-            });
-
-            const pSearchInput = document.getElementById('p-search-input');
-            if (pSearchInput) {
-                pSearchInput.addEventListener('input', (e) => {
-                    p_draftSearchTerm = e.target.value.trim();
-                });
-            }
-            const pSearchOperatorSelect = document.getElementById('p-search-operator');
-            if (pSearchOperatorSelect) {
-                pSearchOperatorSelect.addEventListener('change', (e) => {
-                    p_draftSearchOperator = ['and', 'or', 'nand', 'nor'].includes(e.target.value) ? e.target.value : 'and';
-                    syncPlayerPanelUI();
-                });
-            }
-
-            const pPublishedFromInput = document.getElementById('p-published-from');
-            if (pPublishedFromInput) {
-                pPublishedFromInput.addEventListener('change', (e) => {
-                    p_draftPublishedFrom = e.target.value;
-                });
-            }
-            const pPublishedToInput = document.getElementById('p-published-to');
-            if (pPublishedToInput) {
-                pPublishedToInput.addEventListener('change', (e) => {
-                    p_draftPublishedTo = e.target.value;
-                });
-            }
-
-            const pGCharContainer = document.getElementById('p-game-char-filters');
-            gameChars.forEach(c => {
-                const div = document.createElement('div');
-                div.className = 'char-item';
-                div.innerHTML = `
-                    <img src="${escapeHTML(getCharacterImageUrl(c.id))}" alt="${escapeHTML((c.firstName || '') + (c.givenName || ''))}" loading="lazy" fetchpriority="low" decoding="async" onerror="handleImageError(this)">
-                    <span>${escapeHTML((c.firstName || '') + (c.givenName || ''))}</span>
-                `;
-                div.onclick = () => {
-                    const key = `game_${c.id}`;
-                    if (p_draftSelectedChars.has(key)) p_draftSelectedChars.delete(key);
-                    else p_draftSelectedChars.add(key);
-                    syncPlayerPanelUI();
-                };
-                makeInteractiveElement(div, (c.firstName || '') + (c.givenName || ''));
-                setPressed(div, false);
-                pGCharContainer.appendChild(div);
-            });
-
-            const pOCharContainer = document.getElementById('p-outside-char-filters');
-            outsideChars.forEach(c => {
-                const chip = document.createElement('div');
-                chip.className = 'chip';
-                chip.textContent = c.name;
-                chip.onclick = () => {
-                    const key = `outside_${c.id}`;
-                    if (p_draftSelectedChars.has(key)) p_draftSelectedChars.delete(key);
-                    else p_draftSelectedChars.add(key);
-                    syncPlayerPanelUI();
-                };
-                makeInteractiveElement(chip, c.name);
-                setPressed(chip, false);
-                pOCharContainer.appendChild(chip);
-            });
-
-            const pSortKeySelect = document.getElementById('p-sort-key');
-            const pSortDiffSelect = document.getElementById('p-sort-diff');
-
-            pSortKeySelect.addEventListener('change', (e) => {
-                p_draftSortKey = e.target.value;
-                syncPlayerPanelUI();
-            });
-            pSortDiffSelect.addEventListener('change', (e) => {
-                p_draftSortDiff = e.target.value;
-                syncPlayerPanelUI();
-            });
-            document.getElementById('p-btn-sort-order').addEventListener('click', () => {
-                p_draftSortOrder = p_draftSortOrder === 'asc' ? 'desc' : 'asc';
-                syncPlayerPanelUI();
-            });
+            uiRef('btn-reset-player-filters').addEventListener('click', resetPlayerDraft);
+            uiRef('btn-apply-player-filters').addEventListener('click', applyPlayerDraft);
+            buildFilterPanel(playerFilter);
+            syncDraftFromActive(playerFilter);
+            syncFilterPanelUI(playerFilter);
 
             document.getElementById('p-play-pause-btn').addEventListener('click', togglePlayback);
             document.getElementById('p-btn-prev').addEventListener('click', playPreviousTrack);
@@ -5586,122 +4783,40 @@
                 if (e.target.id === 'playlist-share-modal') closePlaylistShareModal();
             });
 
-            syncPlayerDraftFromActive();
-            syncPlayerPanelUI();
         }
 
+        let lastMiniScrollKey = null;
         function updateMiniPlayerVisibility() {
-            const miniPlayer = document.getElementById('mini-player');
+            const miniPlayer = uiRef('mini-player');
             const mainEl = document.querySelector('main');
-            const listVisible = document.getElementById('list-view-container')?.style.display !== 'none';
-            const playerViewVisible = document.getElementById('player-view-container')?.style.display !== 'none';
-            const playerActiveViewVisible = document.getElementById('playlist-active-view')?.style.display !== 'none';
-            const settingsVisible = document.getElementById('settings-view-container')?.style.display !== 'none';
-            const speechSettingsVisible = document.getElementById('speech-settings-view-container')?.style.display !== 'none';
-
-            const viewingPlayingPlaylist = playerViewVisible &&
-                playerActiveViewVisible &&
+            const visible = (id) => uiRef(id)?.style.display !== 'none';
+            const viewingPlayingPlaylist = visible('player-view-container') &&
+                visible('playlist-active-view') &&
                 !!playingPlaylistId &&
                 activePlaylistId === playingPlaylistId;
-
             const shouldShow = !!currentMusic && (
-                listVisible ||
-                settingsVisible ||
-                speechSettingsVisible ||
-                (playerViewVisible && !viewingPlayingPlaylist)
+                visible('list-view-container') ||
+                visible('settings-view-container') ||
+                visible('speech-settings-view-container') ||
+                (visible('player-view-container') && !viewingPlayingPlaylist)
             );
 
             if (shouldShow) {
                 miniPlayer.classList.add('show');
                 mainEl.classList.add('with-mini-player');
-                checkMiniPlayerTextScroll();
+                // checkMiniPlayerTextScroll forces layout; only re-measure
+                // when the displayed track actually changed. Window resize
+                // re-checks separately.
+                const scrollKey = `${currentMusic.id}\u0000${currentVocal?.assetbundleName || ''}`;
+                if (scrollKey !== lastMiniScrollKey) {
+                    lastMiniScrollKey = scrollKey;
+                    checkMiniPlayerTextScroll();
+                }
             } else {
                 miniPlayer.classList.remove('show');
                 mainEl.classList.remove('with-mini-player');
+                lastMiniScrollKey = null;
             }
-        }
-
-
-        function getFilteredAndSortedList(search, searchMode = 'and', aTag, aWritten, sChars, sKey, sOrder, sDiff, publishedFromValue = '', publishedToValue = '') {
-            const normalizedSearch = normalizeSearchText(search).trim();
-            const mode = ['and', 'or', 'nand', 'nor'].includes(searchMode) ? searchMode : 'and';
-            const tagsSelected = aTag instanceof Set ? aTag : new Set(aTag === 'all' ? [] : [String(aTag || '')]);
-            const charsSelected = sChars instanceof Set ? sChars : new Set();
-            const fromTime = publishedFromValue ? new Date(`${publishedFromValue}T00:00:00`).getTime() : null;
-            const toTime = publishedToValue ? new Date(`${publishedToValue}T23:59:59.999`).getTime() : null;
-            const terms = normalizedSearch ? normalizedSearch.split(/\s+/).filter(Boolean) : [];
-            const tagFiltersActive = tagsSelected.size > 0 && !tagsSelected.has('all');
-            const cacheKey = makeFilterCacheKey(normalizedSearch, mode, tagsSelected, aWritten, charsSelected, sKey, sOrder, sDiff, publishedFromValue, publishedToValue);
-            const cached = getCachedFilterResult(cacheKey);
-            if (cached) return cached;
-
-            const filtered = musics.filter(m => {
-                if (terms.length > 0) {
-                    let anyMatch = false;
-                    let allMatch = true;
-                    for (const term of terms) {
-                        const matched = m._searchText.includes(term);
-                        anyMatch ||= matched;
-                        allMatch &&= matched;
-                        if (mode === 'and' && !matched) break;
-                        if ((mode === 'or' || mode === 'nor') && matched) break;
-                    }
-                    const include = mode === 'and' ? allMatch : mode === 'or' ? anyMatch : mode === 'nand' ? !allMatch : !anyMatch;
-                    if (!include) return false;
-                }
-
-                if (fromTime !== null && m._publishedAt < fromTime) return false;
-                if (toTime !== null && m._publishedAt > toTime) return false;
-
-                if (tagFiltersActive) {
-                    let hasSelectedUnit = false;
-                    for (const tagId of tagsSelected) {
-                        if (m._tagSet.has(String(tagId))) {
-                            hasSelectedUnit = true;
-                            break;
-                        }
-                    }
-                    if (!hasSelectedUnit) return false;
-                }
-
-                if (aWritten !== 'all') {
-                    if (aWritten === 'newly' && !m.isNewlyWrittenMusic) return false;
-                    if (aWritten === 'cover' && m.isNewlyWrittenMusic) return false;
-                }
-
-                if (charsSelected.size > 0) {
-                    const selected = Array.from(charsSelected).map(String);
-                    const sameVocalHasAll = (m._vocalCharacterKeySets || [])
-                        .some(keys => selected.every(charKey => keys.has(charKey)));
-                    if (!sameVocalHasAll) return false;
-                }
-
-                if (sKey === 'level' && !m._difficultyLevels?.[sDiff]) return false;
-                return true;
-            });
-
-            filtered.sort((a, b) => {
-                let valA;
-                let valB;
-                if (sKey === 'id') { valA = a.id; valB = b.id; }
-                else if (sKey === 'title') { valA = a._sortTitle; valB = b._sortTitle; }
-                else if (sKey === 'level') {
-                    valA = a._difficultyLevels?.[sDiff]?.playLevel || 0;
-                    valB = b._difficultyLevels?.[sDiff]?.playLevel || 0;
-                } else {
-                    valA = a._publishedAt;
-                    valB = b._publishedAt;
-                }
-
-                if (valA < valB) return sOrder === 'asc' ? -1 : 1;
-                if (valA > valB) return sOrder === 'asc' ? 1 : -1;
-                // Tie-break: newest first, then smallest id, so ordering is stable.
-                if (a._publishedAt !== b._publishedAt) return b._publishedAt - a._publishedAt;
-                return (Number(a.id) - Number(b.id)) || String(a.id).localeCompare(String(b.id));
-            });
-
-            setCachedFilterResult(cacheKey, filtered);
-            return filtered;
         }
 
         function disconnectProgressiveObserver(state) {
@@ -5751,104 +4866,120 @@
                 }
                 if (state.sentinel?.parentNode === container) state.sentinel.remove();
                 state.sentinel = null;
+            } else if (state.observer && state.sentinel) {
+                // Re-observe: IntersectionObserver only fires on intersection
+                // changes, so a sentinel that stays inside the root margin
+                // after an append (tall viewport) would otherwise stall
+                // progressive rendering until the user scrolls.
+                state.observer.unobserve(state.sentinel);
+                state.observer.observe(state.sentinel);
             }
+        }
+
+        function renderProgressiveList(container, state, items, initialBatch, appendBatch, createCard, onAppend = null) {
+            disconnectProgressiveObserver(state);
+            container.innerHTML = '';
+            state.items = items;
+            const append = (batchSize) => {
+                appendMusicCards(container, state, batchSize, createCard);
+                if (onAppend) onAppend();
+            };
+            append(initialBatch);
+            if (state.nextIndex < state.items.length) {
+                const sentinel = document.createElement('div');
+                sentinel.className = 'music-list-render-sentinel';
+                state.sentinel = sentinel;
+                container.appendChild(sentinel);
+                if (!createProgressiveObserver(state, sentinel, () => append(appendBatch))) {
+                    append(state.items.length);
+                }
+            }
+        }
+
+        function createMusicCard(music, options) {
+            const el = document.createElement('div');
+            el.className = 'music-item';
+            el.dataset.musicId = String(music.id);
+            if (options.trackKey) el.dataset.trackKey = options.trackKey;
+            if (options.playing) el.classList.add('playing');
+            el.onclick = options.onClick;
+            makeInteractiveElement(el, options.label);
+            const meta = getMeta(music, options.sortKey, options.sortDiff);
+            el.innerHTML = `
+                <img ${getImageAttributes(getJacketUrl(music.id), music.title, options.isFirst)}>
+                <div class="info-container">
+                    <div class="title" title="${escapeHTML(music.title)}">${escapeHTML(music.title)}</div>
+                    <div class="meta" title="${escapeHTML(meta.text)}">${meta.html}</div>
+                </div>
+            `;
+            if (options.vocal) {
+                const vocalName = getVocalDisplayName(options.vocal);
+                const vocalLine = document.createElement('div');
+                vocalLine.className = 'playlist-track-vocal';
+                vocalLine.title = vocalName;
+                vocalLine.textContent = `歌唱: ${vocalName}`;
+                el.querySelector('.info-container')?.appendChild(vocalLine);
+            }
+            return el;
         }
 
         function renderList() {
-            const filtered = getFilteredAndSortedList(searchTerm, searchOperator, activeTag, activeWritten, selectedChars, sortKey, sortOrder, sortDiff, publishedFrom, publishedTo);
-            const container = document.getElementById('music-list');
+            const container = uiRef('music-list');
             if (!container) return;
-            disconnectProgressiveObserver(mainListRenderState);
-            container.innerHTML = '';
-            mainListRenderState.items = filtered;
-
-            const createCard = (m, isFirst) => {
-                const el = document.createElement('div');
-                el.className = 'music-item';
-                el.dataset.musicId = String(m.id);
-                if (currentMusic && currentMusic.id === m.id) el.classList.add('playing');
-                el.onclick = () => openDetail(m);
-                makeInteractiveElement(el, `${m.title}の詳細を開く`);
-                const meta = getMeta(m, sortKey, sortDiff);
-                el.innerHTML = `
-                    <img ${getImageAttributes(getJacketUrl(m.id), m.title, isFirst)}>
-                    <div class="info-container">
-                        <div class="title" title="${escapeHTML(m.title)}">${escapeHTML(m.title)}</div>
-                        <div class="meta" title="${escapeHTML(meta.text)}">${meta.html}</div>
-                    </div>
-                `;
-                return el;
-            };
-
-            appendMusicCards(container, mainListRenderState, LIST_INITIAL_BATCH, createCard);
-            if (mainListRenderState.nextIndex < mainListRenderState.items.length) {
-                const sentinel = document.createElement('div');
-                sentinel.className = 'music-list-render-sentinel';
-                mainListRenderState.sentinel = sentinel;
-                container.appendChild(sentinel);
-                if (!createProgressiveObserver(mainListRenderState, sentinel, () => {
-                    appendMusicCards(container, mainListRenderState, LIST_APPEND_BATCH, createCard);
-                })) {
-                    appendMusicCards(container, mainListRenderState, mainListRenderState.items.length, createCard);
-                }
-            }
+            highlightedListCard = null;
+            const filtered = Core.filterAndSortMusics(musics, listFilter.active, filterResultCache);
+            renderProgressiveList(container, mainListRenderState, filtered,
+                LIST_INITIAL_BATCH, LIST_APPEND_BATCH, (m, isFirst) => createMusicCard(m, {
+                    isFirst,
+                    playing: !!currentMusic && currentMusic.id === m.id,
+                    label: `${m.title}の詳細を開く`,
+                    sortKey: listFilter.active.sortKey,
+                    sortDiff: listFilter.active.sortDiff,
+                    onClick: () => openDetail(m)
+                }));
         }
 
         function renderPlayerList() {
-            currentPlaylist = getPlaylistTrackList(getActivePlaylist());
-            const container = document.getElementById('player-music-list');
+            const container = uiRef('player-music-list');
             if (!container) return;
-            disconnectProgressiveObserver(playerListRenderState);
-            container.innerHTML = '';
-            playerListRenderState.items = currentPlaylist;
-
+            highlightedPlayerCard = null;
             const playlist = getActivePlaylist();
+            const tracks = getPlaylistTrackList(playlist);
             const isCurrentPlayingPlaylist = activePlaylistId === playingPlaylistId;
             const currentTrackKey = getCurrentPlayerTrackKey();
-            const createCard = (entry, isFirst) => {
-                const m = entry.music;
-                const vocal = entry.vocal;
-                const el = document.createElement('div');
-                el.className = 'music-item';
-                el.dataset.musicId = String(m.id);
-                el.dataset.trackKey = entry.trackKey;
-                if (isCurrentPlayingPlaylist && currentTrackKey && currentTrackKey === entry.trackKey) el.classList.add('playing');
-                el.onclick = () => playPlaylistTrack(playlist, m, vocal);
-                makeInteractiveElement(el, `${m.title}を再生`);
-                const meta = getMeta(m, p_sortKey, p_sortDiff);
-                el.innerHTML = `
-                    <img ${getImageAttributes(getJacketUrl(m.id), m.title, isFirst)}>
-                    <div class="info-container">
-                        <div class="title" title="${escapeHTML(m.title)}">${escapeHTML(m.title)}</div>
-                        <div class="meta" title="${escapeHTML(meta.text)}">${meta.html}</div>
-                    </div>
-                `;
-                const info = el.querySelector('.info-container');
-                if (info) {
-                    const vocalLine = document.createElement('div');
-                    vocalLine.className = 'playlist-track-vocal';
-                    vocalLine.title = getVocalDisplayName(vocal);
-                    vocalLine.textContent = `歌唱: ${getVocalDisplayName(vocal)}`;
-                    info.appendChild(vocalLine);
-                }
-                return el;
-            };
-
-            appendMusicCards(container, playerListRenderState, PLAYER_LIST_INITIAL_BATCH, createCard);
-            if (playerListRenderState.nextIndex < playerListRenderState.items.length) {
-                const sentinel = document.createElement('div');
-                sentinel.className = 'music-list-render-sentinel';
-                playerListRenderState.sentinel = sentinel;
-                container.appendChild(sentinel);
-                if (!createProgressiveObserver(playerListRenderState, sentinel, () => {
-                    appendMusicCards(container, playerListRenderState, PLAYER_LIST_APPEND_BATCH, createCard);
-                })) {
-                    appendMusicCards(container, playerListRenderState, playerListRenderState.items.length, createCard);
-                }
-            }
-
-            const title = document.getElementById('active-playlist-title');
+            renderProgressiveList(container, playerListRenderState, tracks,
+                PLAYER_LIST_INITIAL_BATCH, PLAYER_LIST_APPEND_BATCH, (entry, isFirst) =>
+                    createMusicCard(entry.music, {
+                        isFirst,
+                        trackKey: entry.trackKey,
+                        vocal: entry.vocal,
+                        playing: isCurrentPlayingPlaylist && !!currentTrackKey &&
+                            currentTrackKey === entry.trackKey,
+                        label: `${entry.music.title}を再生`,
+                        sortKey: playerFilter.active.sortKey,
+                        sortDiff: playerFilter.active.sortDiff,
+                        onClick: () => playPlaylistTrack(playlist, entry.music, entry.vocal)
+                    }));
+            const title = uiRef('active-playlist-title');
             if (title && playlist) title.textContent = playlist.name;
+        }
+
+        function createCharacterIcon(characterId, name, withTitle) {
+            const img = document.createElement('img');
+            img.src = getCharacterImageUrl(characterId);
+            img.alt = name;
+            if (withTitle) img.title = name;
+            img.onerror = function() {
+                if (!this.dataset.retried) {
+                    this.dataset.retried = 'true';
+                    const url = new URL(this.src, window.location.href);
+                    url.searchParams.set('t', Date.now());
+                    this.src = url.toString();
+                } else {
+                    this.style.display = 'none';
+                }
+            };
+            return img;
         }
 
         function createVocalSelectorDOM(container, music, mVocals) {
@@ -5858,44 +4989,26 @@
                 : (currentMusic?.id === music.id && currentVocal
                     ? currentVocal
                     : getDefaultVocal(music, mVocals));
+            let activeButton = null;
             mVocals.forEach((v) => {
                 const btn = document.createElement('div');
                 const isTarget = !!selectedVocal &&
                     String(selectedVocal.assetbundleName || '') === String(v.assetbundleName || '');
                 btn.className = `vocal-btn ${isTarget ? 'active' : ''}`;
+                if (isTarget) activeButton = btn;
 
                 const iconsContainer = document.createElement('div');
                 iconsContainer.className = 'vocal-btn-icons';
-                let vocalNames = [];
-
-                (Array.isArray(v.characters) ? v.characters : []).forEach(c => {
-                    if (!c || typeof c !== 'object') return;
-                    if (c.characterType === 'game_character') {
-                        const gc = gameCharMap.get(c.characterId);
-                        const name = gc ? `${gc.firstName || ''}${gc.givenName || ''}` : 'Unknown';
-                        vocalNames.push(name);
-
-                        const cImg = document.createElement('img');
-                        cImg.src = getCharacterImageUrl(c.characterId);
-                        cImg.alt = name;
-                        cImg.title = name;
-                        cImg.onerror = function() {
-                            if (!this.dataset.retried) {
-                                this.dataset.retried = 'true';
-                                const url = new URL(this.src, window.location.href);
-                                url.searchParams.set('t', Date.now());
-                                this.src = url.toString();
-                            } else {
-                                this.style.display = 'none';
-                            }
-                        };
-                        iconsContainer.appendChild(cImg);
-                    } else {
-                        const oc = outCharMap.get(c.characterId);
-                        const name = oc?.name || 'Unknown';
-                        vocalNames.push(name);
+                // Selector labels unknown characters as 'Unknown' (unlike the
+                // player/mini name lists, which omit them).
+                const entries = Core.vocalCharacterEntries(v, gameCharMap, outCharMap);
+                entries.forEach(entry => {
+                    if (entry.isGame) {
+                        iconsContainer.appendChild(
+                            createCharacterIcon(entry.characterId, entry.name, true));
                     }
                 });
+                const vocalNames = entries.map(entry => entry.name);
 
                 const labelSpan = document.createElement('span');
                 labelSpan.className = 'vocal-btn-label';
@@ -5912,17 +5025,50 @@
                     // or trigger speech.
                     modalMusic = music;
                     modalVocal = v;
-                    container.querySelectorAll('.vocal-btn').forEach(b => {
-                        b.classList.remove('active');
-                        setPressed(b, false);
-                    });
+                    if (activeButton && activeButton !== btn) {
+                        activeButton.classList.remove('active');
+                        setPressed(activeButton, false);
+                    }
                     btn.classList.add('active');
                     setPressed(btn, true);
+                    activeButton = btn;
                     syncPlaybackUI();
                     updatePositionUI(true);
                 };
                 container.appendChild(btn);
             });
+        }
+
+        // References to the detail modal's regenerated controls, refreshed on
+        // every openDetail so position/playback sync never re-queries the DOM.
+        let modalRefs = null;
+
+        function bindSeekBar(seekBar, options) {
+            if (!seekBar) return;
+            const startSeek = () => options.setSeeking(true);
+            const finishSeek = (event) => {
+                try {
+                    if (options.isSeeking() && options.canSeek() &&
+                        playbackEngine?.audio && Number.isFinite(playbackEngine.audio.duration)) {
+                        playbackEngine.seekTo((event.target.value / 100) * playbackEngine.audio.duration);
+                    }
+                } finally {
+                    options.setSeeking(false);
+                    updatePositionUI(true);
+                }
+            };
+            seekBar.addEventListener('mousedown', startSeek);
+            seekBar.addEventListener('touchstart', startSeek, { passive: true });
+            seekBar.addEventListener('input', (event) => {
+                if (options.canSeek() && playbackEngine?.audio?.duration) {
+                    const time = (event.target.value / 100) * playbackEngine.audio.duration;
+                    const timeCurrent = options.timeCurrent();
+                    if (timeCurrent) timeCurrent.textContent = formatTime(time);
+                }
+            });
+            seekBar.addEventListener('change', finishSeek);
+            seekBar.addEventListener('mouseup', finishSeek);
+            seekBar.addEventListener('touchend', finishSeek);
         }
 
         function openDetail(music) {
@@ -5978,37 +5124,25 @@
             body.appendChild(pCont);
 
             const seekBar = pCont.querySelector('#seek-bar');
+            modalRefs = {
+                playIcon: pCont.querySelector('#play-icon'),
+                seekBar,
+                timeCurrent: pCont.querySelector('#time-current'),
+                timeDuration: pCont.querySelector('#time-duration'),
+                seekButtons: ['#btn-back-10', '#btn-back-5', '#btn-forward-5', '#btn-forward-10']
+                    .map(selector => pCont.querySelector(selector))
+            };
             pCont.querySelector('#play-pause-btn').onclick = toggleModalPlayback;
             pCont.querySelector('#btn-back-10').onclick = () => seekModalBy(-10);
             pCont.querySelector('#btn-back-5').onclick = () => seekModalBy(-5);
             pCont.querySelector('#btn-forward-5').onclick = () => seekModalBy(5);
             pCont.querySelector('#btn-forward-10').onclick = () => seekModalBy(10);
-
-            const startSeekModal = () => { modalIsSeeking = true; };
-            const finishSeekModal = (e) => {
-                try {
-                    if (modalIsSeeking && isModalSelectionCurrent() &&
-                        playbackEngine?.audio && Number.isFinite(playbackEngine.audio.duration)) {
-                        playbackEngine.seekTo((e.target.value / 100) * playbackEngine.audio.duration);
-                    }
-                } finally {
-                    modalIsSeeking = false;
-                    updatePositionUI(true);
-                }
-            };
-
-            seekBar.addEventListener('mousedown', startSeekModal);
-            seekBar.addEventListener('touchstart', startSeekModal, { passive: true });
-            seekBar.addEventListener('input', (e) => {
-                if (isModalSelectionCurrent() && playbackEngine?.audio?.duration) {
-                    const time = (e.target.value / 100) * playbackEngine.audio.duration;
-                    const cur = document.getElementById('time-current');
-                    if (cur) cur.textContent = formatTime(time);
-                }
+            bindSeekBar(seekBar, {
+                canSeek: isModalSelectionCurrent,
+                isSeeking: () => modalIsSeeking,
+                setSeeking: (value) => { modalIsSeeking = value; },
+                timeCurrent: () => modalRefs?.timeCurrent
             });
-            seekBar.addEventListener('change', finishSeekModal);
-            seekBar.addEventListener('mouseup', finishSeekModal);
-            seekBar.addEventListener('touchend', finishSeekModal);
 
             const infoCont = document.createElement('div');
             infoCont.className = 'info-list';
@@ -6065,22 +5199,15 @@
             tableCont.innerHTML = tableHTML;
             body.appendChild(tableCont);
 
-            const detailModalEl = document.getElementById('detail-modal');
+            const detailModalEl = uiRef('detail-modal');
             const detailWasOpen = detailModalEl.classList.contains('show');
             if (!detailWasOpen) lockBodyScroll();
-            setOverlayOpen(detailModalEl, true, document.getElementById('btn-close-modal'));
+            setOverlayOpen(detailModalEl, true, uiRef('btn-close-modal'));
             // Close the side menu if it is open: its z-index sits above the
             // modal overlay, so the modal would otherwise open underneath it.
-            const sideMenuEl = document.getElementById('side-menu');
-            if (sideMenuEl && sideMenuEl.classList.contains('show')) {
-                setOverlayOpen(sideMenuEl, false);
-                document.getElementById('side-menu-overlay')?.classList.remove('show');
-                const menuBtn = document.getElementById('menu-toggle-btn');
-                if (menuBtn) { menuBtn.setAttribute('aria-expanded', 'false'); menuBtn.setAttribute('aria-label', 'メニューを開く'); }
-                const menuIcon = document.getElementById('menu-toggle-icon');
-                if (menuIcon) menuIcon.textContent = 'menu';
-                releaseBodyScroll();
-            }
+            // closeSideMenu releases the menu's own scroll lock, balancing the
+            // modal lock taken above.
+            if (closeSideMenuFromOutside) closeSideMenuFromOutside();
 
             // Opening/closing the modal and choosing a vocal are selection
             // only: playback, Media Session and speech continue untouched.
@@ -6089,7 +5216,7 @@
         }
 
         function closeDetailModal() {
-            const modal = document.getElementById('detail-modal');
+            const modal = uiRef('detail-modal');
             if (!modal || !modal.classList.contains('show')) return;
             setOverlayOpen(modal, false);
             releaseBodyScroll();
@@ -6100,25 +5227,48 @@
 
         document.getElementById('btn-close-modal').addEventListener('click', closeDetailModal);
 
-        // 4. Toggle .playing by class only, using the data attributes set in
-        // createCard. Rebuilding both lists here on every track change was the
-        // main cause of scroll-position loss and wasted rendering.
+        // Toggle .playing on at most the previously/currently highlighted
+        // cards instead of scanning every rendered card on each track change.
+        // Cards appended later get .playing from createMusicCard, and the
+        // previous-key lookup below still finds them when the track moves on.
+        let highlightedListCard = null;
+        let highlightedPlayerCard = null;
         function syncPlayingCardClasses() {
+            const listContainer = uiRef('music-list');
+            if (highlightedListCard && highlightedListCard.isConnected) {
+                highlightedListCard.classList.remove('playing');
+            }
+            highlightedListCard = null;
+            if (currentMusic && listContainer) {
+                const card = listContainer.querySelector(
+                    `.music-item[data-music-id=${JSON.stringify(String(currentMusic.id))}]`);
+                if (card) {
+                    card.classList.add('playing');
+                    highlightedListCard = card;
+                }
+            }
+
+            const playerContainer = uiRef('player-music-list');
+            if (highlightedPlayerCard && highlightedPlayerCard.isConnected) {
+                highlightedPlayerCard.classList.remove('playing');
+            }
+            highlightedPlayerCard = null;
             const currentKey = getCurrentPlayerTrackKey();
-            const isCurrentPlayingPlaylist = activePlaylistId === playingPlaylistId;
-            document.querySelectorAll('#music-list .music-item').forEach(el => {
-                el.classList.toggle('playing', !!currentMusic && el.dataset.musicId != null && String(currentMusic.id) === String(el.dataset.musicId));
-            });
-            document.querySelectorAll('#player-music-list .music-item').forEach(el => {
-                el.classList.toggle('playing', !!(isCurrentPlayingPlaylist && currentKey && el.dataset.trackKey === currentKey));
-            });
+            if (activePlaylistId === playingPlaylistId && currentKey && playerContainer) {
+                const card = playerContainer.querySelector(
+                    `.music-item[data-track-key=${JSON.stringify(currentKey)}]`);
+                if (card) {
+                    card.classList.add('playing');
+                    highlightedPlayerCard = card;
+                }
+            }
         }
 
         function updatePlayerPageInfo() {
-            const pJacket = document.getElementById('p-jacket');
-            const pTitle = document.getElementById('p-title');
-            const pVocalInfo = document.getElementById('p-vocal-info');
-            const pCredits = document.getElementById('p-credits');
+            const pJacket = uiRef('p-jacket');
+            const pTitle = uiRef('p-title');
+            const pVocalInfo = uiRef('p-vocal-info');
+            const pCredits = uiRef('p-credits');
             const hasPlayerSelection = !!currentMusic && activePlaylistId === playingPlaylistId;
 
             if (!hasPlayerSelection) {
@@ -6138,9 +5288,9 @@
                 pTitle.title = currentMusic.title;
 
                 pCredits.style.display = 'block';
-                document.getElementById('p-credit-lyricist').textContent = `作詞: ${currentMusic.lyricist || '-'}`;
-                document.getElementById('p-credit-composer').textContent = `作曲: ${currentMusic.composer || '-'}`;
-                document.getElementById('p-credit-arranger').textContent = `編曲: ${currentMusic.arranger || '-'}`;
+                uiRef('p-credit-lyricist').textContent = `作詞: ${currentMusic.lyricist || '-'}`;
+                uiRef('p-credit-composer').textContent = `作曲: ${currentMusic.composer || '-'}`;
+                uiRef('p-credit-arranger').textContent = `編曲: ${currentMusic.arranger || '-'}`;
 
                 if (currentVocal) {
                     pVocalInfo.style.display = 'inline-flex';
@@ -6148,33 +5298,16 @@
 
                     const iconsContainer = document.createElement('div');
                     iconsContainer.className = 'vocal-btn-icons';
-
-                    const vocalNames = [];
-                    (Array.isArray(currentVocal.characters) ? currentVocal.characters : []).forEach(c => {
-                        if (!c || typeof c !== 'object') return;
-                        if (c.characterType === 'game_character') {
+                    // Player/mini name lists omit unknown characters.
+                    const vocalNames = getMusicVocalCharacterNames(currentVocal);
+                    (Array.isArray(currentVocal.characters) ? currentVocal.characters : [])
+                        .forEach(c => {
+                            if (!c || typeof c !== 'object' || c.characterType !== 'game_character') return;
                             const gc = gameCharMap.get(c.characterId);
-                            if (gc) vocalNames.push(`${gc.firstName || ''}${gc.givenName || ''}`);
-
-                            const cImg = document.createElement('img');
-                            cImg.src = getCharacterImageUrl(c.characterId);
-                            cImg.alt = gc ? `${gc.firstName || ''}${gc.givenName || ''}` : '';
-                            cImg.onerror = function() {
-                                if (!this.dataset.retried) {
-                                    this.dataset.retried = 'true';
-                                    const url = new URL(this.src, window.location.href);
-                                    url.searchParams.set('t', Date.now());
-                                    this.src = url.toString();
-                                } else {
-                                    this.style.display = 'none';
-                                }
-                            };
-                            iconsContainer.appendChild(cImg);
-                        } else {
-                            const oc = outCharMap.get(c.characterId);
-                            if (oc) vocalNames.push(oc.name);
-                        }
-                    });
+                            iconsContainer.appendChild(createCharacterIcon(
+                                c.characterId,
+                                gc ? `${gc.firstName || ''}${gc.givenName || ''}` : '', false));
+                        });
 
                     const finalVocalName = currentVocal.displayName || vocalNames.join(', ') || 'Unknown Vocal';
                     const labelSpan = document.createElement('span');
@@ -6191,25 +5324,13 @@
 
             // ミニプレイヤーは、現在実際に再生中の曲を常に表示する。
             if (currentMusic) {
-                let finalVocalName = '';
-                if (currentVocal) {
-                    const vocalNames = [];
-                    (Array.isArray(currentVocal.characters) ? currentVocal.characters : []).forEach(c => {
-                        if (!c || typeof c !== 'object') return;
-                        if (c.characterType === 'game_character') {
-                            const gc = gameCharMap.get(c.characterId);
-                            if (gc) vocalNames.push(`${gc.firstName || ''}${gc.givenName || ''}`);
-                        } else {
-                            const oc = outCharMap.get(c.characterId);
-                            if (oc) vocalNames.push(oc.name);
-                        }
-                    });
-                    finalVocalName = currentVocal.displayName || vocalNames.join(', ') || 'Unknown Vocal';
-                }
-
-                const mJacket = document.getElementById('mini-jacket');
-                const mTitle = document.getElementById('mini-title');
-                const mVocal = document.getElementById('mini-vocal');
+                const finalVocalName = currentVocal
+                    ? currentVocal.displayName ||
+                        getMusicVocalCharacterNames(currentVocal).join(', ') || 'Unknown Vocal'
+                    : '';
+                const mJacket = uiRef('mini-jacket');
+                const mTitle = uiRef('mini-title');
+                const mVocal = uiRef('mini-vocal');
                 if (mJacket) { setImgSrc(mJacket, getJacketUrl(currentMusic.id)); mJacket.alt = currentMusic.title; }
                 if (mTitle) {
                     mTitle.textContent = '';
@@ -6237,7 +5358,7 @@
         // and can never delay a track transition.
         let toastTimer = null;
         function hideToast() {
-            const toast = document.getElementById('app-toast');
+            const toast = uiRef('app-toast');
             if (toast) toast.classList.remove('show');
             if (toastTimer !== null) {
                 clearTimeout(toastTimer);
@@ -6246,7 +5367,7 @@
         }
 
         function showToast(message, actionLabel = '', action = null) {
-            const toast = document.getElementById('app-toast');
+            const toast = uiRef('app-toast');
             if (!toast) return;
             toast.textContent = '';
             const text = document.createElement('span');
@@ -6265,25 +5386,6 @@
             toast.classList.add('show');
             if (toastTimer !== null) clearTimeout(toastTimer);
             toastTimer = setTimeout(hideToast, action ? 8000 : 4000);
-        }
-
-        function getSafeVideoUrl(value) {
-            try {
-                const url = new URL(String(value || ''));
-                const allowedHosts = new Set([
-                    'youtube.com',
-                    'www.youtube.com',
-                    'm.youtube.com',
-                    'music.youtube.com',
-                    'youtu.be',
-                    'youtube-nocookie.com',
-                    'www.youtube-nocookie.com'
-                ]);
-                if (url.protocol !== 'https:' || !allowedHosts.has(url.hostname.toLowerCase())) return null;
-                return url;
-            } catch (e) {
-                return null;
-            }
         }
 
         function buildPlaybackEntry(music, vocal, playlistId) {
@@ -6554,7 +5656,6 @@
                 mediaSession: 'mediaSession' in navigator ? navigator.mediaSession : null,
                 MediaMetadata: typeof window.MediaMetadata === 'function' ? window.MediaMetadata : null,
                 audioSession: navigator.audioSession || null,
-                isVisible: () => document.visibilityState === 'visible',
                 shuffle: isShuffle,
                 repeatMode,
                 getStartOffset: () => skipSilence ? 8 : 0,
@@ -6562,12 +5663,6 @@
                 onNotice: handleEngineNotice
             });
             return playbackEngine;
-        }
-
-        const uiRefs = {};
-        function uiRef(id) {
-            if (!(id in uiRefs)) uiRefs[id] = document.getElementById(id);
-            return uiRefs[id];
         }
 
         function syncPlaybackUI() {
@@ -6588,14 +5683,15 @@
             if (playerSeekBar) playerSeekBar.disabled = !playbackEngine?.currentEntry;
 
             const modalIsCurrent = isModalSelectionCurrent();
-            const modalIcon = document.getElementById('play-icon');
-            if (modalIcon) modalIcon.textContent = modalIsCurrent && showPause ? 'pause' : 'play_arrow';
-            const modalSeekBar = document.getElementById('seek-bar');
-            if (modalSeekBar) modalSeekBar.disabled = !modalIsCurrent;
-            ['btn-back-10', 'btn-back-5', 'btn-forward-5', 'btn-forward-10'].forEach((id) => {
-                const button = document.getElementById(id);
-                if (button) button.disabled = !modalIsCurrent;
-            });
+            if (modalRefs) {
+                if (modalRefs.playIcon) {
+                    modalRefs.playIcon.textContent = modalIsCurrent && showPause ? 'pause' : 'play_arrow';
+                }
+                if (modalRefs.seekBar) modalRefs.seekBar.disabled = !modalIsCurrent;
+                modalRefs.seekButtons.forEach((button) => {
+                    if (button) button.disabled = !modalIsCurrent;
+                });
+            }
 
             updateMiniPlayerVisibility();
         }
@@ -6623,14 +5719,17 @@
             if (miniProgress) miniProgress.style.transform = `scaleX(${ratio})`;
 
             const modalIsCurrent = isModalSelectionCurrent();
-            if (!modalIsSeeking) {
-                const modalSeekBar = document.getElementById('seek-bar');
-                if (modalSeekBar) modalSeekBar.value = modalIsCurrent ? ratio * 100 : 0;
-                const modalCurrent = document.getElementById('time-current');
-                if (modalCurrent) modalCurrent.textContent = formatTime(modalIsCurrent ? current : 0);
+            if (modalRefs) {
+                if (!modalIsSeeking) {
+                    if (modalRefs.seekBar) modalRefs.seekBar.value = modalIsCurrent ? ratio * 100 : 0;
+                    if (modalRefs.timeCurrent) {
+                        modalRefs.timeCurrent.textContent = formatTime(modalIsCurrent ? current : 0);
+                    }
+                }
+                if (modalRefs.timeDuration) {
+                    modalRefs.timeDuration.textContent = formatTime(modalIsCurrent ? duration : 0);
+                }
             }
-            const modalDuration = document.getElementById('time-duration');
-            if (modalDuration) modalDuration.textContent = formatTime(modalIsCurrent ? duration : 0);
         }
 
         function handlePlaylistStorageEvent(event) {
@@ -6646,6 +5745,9 @@
             if (activeView && activeView.style.display !== 'none') {
                 if (previousActiveId !== activePlaylistId) showPlaylistSelectionView();
                 else {
+                    if (!uiRef('p-filter-panel')?.classList.contains('show')) {
+                        applyPlaylistSettingsToPlayer(getActivePlaylist());
+                    }
                     renderPlayerList();
                     updatePlayerPageInfo();
                 }
@@ -6659,33 +5761,12 @@
             if (playbackListenersBound) return;
             playbackListenersBound = true;
 
-            const seekBar = document.getElementById('p-seek-bar');
-            if (seekBar) {
-                const startSeek = () => { playerIsSeeking = true; };
-                const finishSeek = (event) => {
-                    try {
-                        if (playerIsSeeking && playbackEngine?.audio &&
-                            Number.isFinite(playbackEngine.audio.duration)) {
-                            playbackEngine.seekTo((event.target.value / 100) * playbackEngine.audio.duration);
-                        }
-                    } finally {
-                        playerIsSeeking = false;
-                        updatePositionUI(true);
-                    }
-                };
-                seekBar.addEventListener('mousedown', startSeek);
-                seekBar.addEventListener('touchstart', startSeek, { passive: true });
-                seekBar.addEventListener('input', (event) => {
-                    if (playbackEngine?.audio?.duration) {
-                        const time = (event.target.value / 100) * playbackEngine.audio.duration;
-                        const timeCurrent = document.getElementById('p-time-current');
-                        if (timeCurrent) timeCurrent.textContent = formatTime(time);
-                    }
-                });
-                seekBar.addEventListener('change', finishSeek);
-                seekBar.addEventListener('mouseup', finishSeek);
-                seekBar.addEventListener('touchend', finishSeek);
-            }
+            bindSeekBar(uiRef('p-seek-bar'), {
+                canSeek: () => true,
+                isSeeking: () => playerIsSeeking,
+                setSeeking: (value) => { playerIsSeeking = value; },
+                timeCurrent: () => uiRef('p-time-current')
+            });
 
             document.addEventListener('visibilitychange', () => {
                 if (document.visibilityState !== 'visible') {
