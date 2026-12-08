@@ -260,6 +260,8 @@
             box-shadow: var(--shadow-md);
             display: none;
             animation: fadeIn 0.2s ease;
+            /* Keep the panel clear of the sticky header when scrolled to. */
+            scroll-margin-top: 128px;
         }
         .panel.show { display: block; }
 
@@ -1547,7 +1549,7 @@
             .layout-1 .music-item .title { font-size: 14px; }
             
             .layout-3 { grid-template-columns: repeat(2, 1fr); gap: 8px; }
-            .layout-5 { grid-template-columns: repeat(2, 1fr); gap: 6px; }
+            .layout-5 { grid-template-columns: repeat(3, 1fr); gap: 6px; }
             
             .music-item { padding: 8px; }
             .music-item .title { font-size: 12px; }
@@ -2749,7 +2751,17 @@
         function openFilterPanel(filter) {
             syncDraftFromActive(filter);
             syncFilterPanelUI(filter);
-            uiRef(filter.ids.panel).classList.toggle('show');
+            const panel = uiRef(filter.ids.panel);
+            const opened = panel.classList.toggle('show');
+            // The panel sits above the list, so opening it while scrolled
+            // down would otherwise look like nothing happened.
+            if (opened && typeof panel.getBoundingClientRect === 'function' &&
+                    typeof panel.scrollIntoView === 'function') {
+                const rect = panel.getBoundingClientRect();
+                if (rect.top < 0 || rect.top >= window.innerHeight) {
+                    panel.scrollIntoView({ block: 'start' });
+                }
+            }
         }
 
         function resetListDraft() { resetFilterDraft(listFilter); }

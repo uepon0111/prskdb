@@ -51,6 +51,8 @@ class FakeElement {
         this.tabIndex = -1;
         this.scrollWidth = 100;
         this.clientWidth = 100;
+        this.rect = { top: 0, bottom: 100, left: 0, right: 100, width: 100, height: 100 };
+        this.scrollIntoViewCalls = [];
         this.offsetParent = {};
         this.onclick = null;
         const self = this;
@@ -162,6 +164,8 @@ class FakeElement {
     }
     click() { this.dispatch('click'); }
     focus() { this._focused = true; }
+    getBoundingClientRect() { return this.rect; }
+    scrollIntoView(options) { this.scrollIntoViewCalls.push(options); }
     contains(other) {
         let node = other;
         while (node) { if (node === this) return true; node = node.parentNode; }
@@ -464,6 +468,7 @@ async function bootApp({ storageSeed = {}, fixtures = makeFixtures(), fetchOverr
         },
         location: { href: 'https://example.test/prskdb/', reload() {} },
         isSecureContext: true,
+        innerHeight: 800,
         scrollTo() {},
         addEventListener: (type, handler) => { (windowListeners[type] ||= []).push(handler); }
     };
@@ -891,4 +896,29 @@ test('smoke: lyrics panel and modal section render singers, icons and sync', asy
     assert.match(panel.textContent, /初音ミク/);
     app.byId('p-btn-lyrics').click();
     assert.equal(panel.hidden, true);
+});
+
+test('smoke: filter panel scrolls into view only when opened off-screen', async () => {
+    const app = await bootApp();
+    const panel = app.byId('filter-panel');
+    // Panel above the viewport (list scrolled down): opening scrolls to it.
+    panel.rect = { top: -600, bottom: -100, left: 0, right: 100, width: 100, height: 500 };
+    app.byId('btn-filter').click();
+    assert.ok(panel.classList.contains('show'));
+    assert.equal(panel.scrollIntoViewCalls.length, 1);
+    // Closing never scrolls.
+    app.byId('btn-filter').click();
+    assert.equal(panel.classList.contains('show'), false);
+    assert.equal(panel.scrollIntoViewCalls.length, 1);
+    // Opening while already visible does not scroll either.
+    panel.rect = { top: 100, bottom: 600, left: 0, right: 100, width: 100, height: 500 };
+    app.byId('btn-filter').click();
+    assert.ok(panel.classList.contains('show'));
+    assert.equal(panel.scrollIntoViewCalls.length, 1);
+});
+
+test('smoke: narrow screens get 1/2/3 list columns as the buttons promise', () => {
+    const narrow = indexHtml.match(/@media \(max-width: 480px\) \{([\s\S]*?)\n        \}/)[1];
+    assert.match(narrow, /\.layout-3 \{ grid-template-columns: repeat\(2, 1fr\)/);
+    assert.match(narrow, /\.layout-5 \{ grid-template-columns: repeat\(3, 1fr\)/);
 });

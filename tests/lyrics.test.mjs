@@ -329,3 +329,128 @@ test('lyrics client: invalid hash and mismatched payload reject', async () => {
     await assert.rejects(mismatch.loadSongLyrics(10), /invalid payload/);
     await assert.rejects(mismatch.loadSongLyrics(0), /invalid musicId/);
 });
+
+/* ------------------------------------------------------- fetch chain */
+
+const PAYLOAD_URL = 'https://jp-master.unipjsk.com/lyrics/10.0123456789abcdef.json';
+const viaAllOrigins = (url) => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(url);
+const viaCorsLol = (url) => 'https://api.cors.lol/?url=' + encodeURIComponent(url);
+const viaCorsDev = (url) => 'https://proxy.cors.dev/' + url;
+const okJson = (data) => ({ ok: true, status: 200, json: async () => data });
+const INDEX = { v: 1, songs: { 10: '0123456789abcdef', 11: 'fedcba9876543210' } };
+
+test('lyrics client: direct failure falls back to a proxy and sticks to it', async () => {
+    const calls = [];
+    const client = Lyrics.createLyricsClient({
+        fetchImpl: async (url, init) => {
+            calls.push(url);
+            assert.equal(init.credentials, 'omit');
+            if (!url.includes('allorigins')) throw new TypeError('CORS blocked');
+            if (url === viaAllOrigins(INDEX_URL)) return okJson(INDEX);
+            const id = Number(decodeURIComponent(url).split('/').pop().split('.')[0]);
+            return okJson({ ...lrcPayload(), musicId: id });
+        }
+    });
+    assert.equal((await client.loadSongLyrics(10)).musicId, 10);
+    // Direct index attempt, then the proxy for both index and payload:
+    // the successful route is preferred, so no second direct attempt.
+    assert.deepEqual(calls, [INDEX_URL, viaAllOrigins(INDEX_URL), viaAllOrigins(PAYLOAD_URL)]);
+    await client.loadSongLyrics(11);
+    assert.equal(calls[3],
+        viaAllOrigins('https://jp-master.unipjsk.com/lyrics/11.fedcba9876543210.json'));
+    assert.equal(calls.length, 4);
+});
+
+test('lyrics client: non-JSON and wrong-shape proxy replies fall through', async () => {
+    const calls = [];
+    const client = Lyrics.createLyricsClient({
+        fetchImpl: async (url) => {
+            calls.push(url);
+            if (url === INDEX_URL) throw new TypeError('CORS blocked');
+            if (url === viaAllOrigins(INDEX_URL)) {
+                // Proxy answered with an HTML error page.
+                return {
+                    ok: true, status: 200,
+                    json: async () => { throw new SyntaxError('not json'); }
+                };
+            }
+            if (url === viaCorsLol(INDEX_URL)) return okJson(INDEX);
+            if (url === viaCorsLol(PAYLOAD_URL)) {
+                return okJson({ ...lrcPayload(), musicId: 99 }); // wrong song
+            }
+            if (url === viaCorsDev(PAYLOAD_URL)) return okJson(lrcPayload());
+            throw new Error('unexpected url ' + url);
+        }
+    });
+    assert.equal((await client.loadSongLyrics(10)).musicId, 10);
+    assert.deepEqual(calls, [
+        INDEX_URL,
+        viaAllOrigins(INDEX_URL),
+        viaCorsLol(INDEX_URL),
+        viaCorsLol(PAYLOAD_URL), // preferred route, but wrong shape
+        PAYLOAD_URL,              // remaining routes in order
+        viaAllOrigins(PAYLOAD_URL),
+        viaCorsDev(PAYLOAD_URL)
+    ]);
+});
+
+test('lyrics client: preferred route failure moves on and re-preferences', async () => {
+    const calls = [];
+    let allOriginsDown = false;
+    const client = Lyrics.createLyricsClient({
+        fetchImpl: async (url) => {
+            calls.push(url);
+            if (url.includes('allorigins')) {
+                if (allOriginsDown) throw new TypeError('proxy down');
+                if (url === viaAllOrigins(INDEX_URL)) return okJson(INDEX);
+                return okJson({ ...lrcPayload(), musicId: 10 });
+            }
+            if (url.includes('cors.lol')) {
+                return okJson({ ...lrcPayload(), musicId: 11 });
+            }
+            throw new TypeError('CORS blocked'); // direct
+        }
+    });
+    await client.loadSongLyrics(10);
+    allOriginsDown = true;
+    assert.equal((await client.loadSongLyrics(11)).musicId, 11);
+    // Preferred proxy tried first, then direct, then the next proxy wins.
+    assert.deepEqual(calls.slice(3), [
+        viaAllOrigins('https://jp-master.unipjsk.com/lyrics/11.fedcba9876543210.json'),
+        'https://jp-master.unipjsk.com/lyrics/11.fedcba9876543210.json',
+        viaCorsLol('https://jp-master.unipjsk.com/lyrics/11.fedcba9876543210.json')
+    ]);
+});
+
+test('lyrics client: all routes failing rejects after trying each once', async () => {
+    const calls = [];
+    const client = Lyrics.createLyricsClient({
+        fetchImpl: async (url) => {
+            calls.push(url);
+            throw new TypeError('blocked');
+        }
+    });
+    await assert.rejects(client.loadSongLyrics(10), /blocked/);
+    assert.deepEqual(calls, [
+        INDEX_URL,
+        viaAllOrigins(INDEX_URL),
+        viaCorsLol(INDEX_URL),
+        viaCorsDev(INDEX_URL)
+    ]);
+});
+
+test('lyrics client: injected proxy list replaces the defaults', async () => {
+    const calls = [];
+    const client = Lyrics.createLyricsClient({
+        proxies: ['https://proxy.example.test/?u={url}'],
+        fetchImpl: async (url) => {
+            calls.push(url);
+            if (url === INDEX_URL) throw new TypeError('CORS blocked');
+            if (url.endsWith(encodeURIComponent(INDEX_URL))) return okJson(INDEX);
+            return okJson(lrcPayload());
+        }
+    });
+    assert.equal((await client.loadSongLyrics(10)).musicId, 10);
+    assert.equal(calls[1], 'https://proxy.example.test/?u=' + encodeURIComponent(INDEX_URL));
+    assert.equal(calls.length, 3);
+});
