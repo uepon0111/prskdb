@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="referrer" content="no-referrer">
-    <meta name="theme-color" content="#00bcd4">
+    <meta name="theme-color" content="#e6fbff">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -1879,6 +1879,7 @@
         }
 
     </style>
+    <link rel="stylesheet" href="./css/redesign.css">
 </head>
 <body>
 
@@ -1893,8 +1894,12 @@
             <button type="button" class="icon-btn menu-toggle-btn" id="menu-toggle-btn" title="メニュー" aria-label="メニューを開く" aria-expanded="false">
                 <span class="material-icons-round" id="menu-toggle-icon">menu</span>
             </button>
+            <div class="app-brand" aria-hidden="true">
+                <span class="brand-mark"><span class="material-icons-round">music_note</span></span>
+                <span class="brand-text">Sekai Music DB</span>
+            </div>
             <div class="controls">
-                <span id="list-only-controls" style="display: flex; gap: 8px; align-items: center;">
+                <span id="list-only-controls" style="display: none; gap: 8px; align-items: center;">
                     <button class="icon-btn" id="btn-filter" title="絞り込み" aria-label="絞り込み"><span class="material-icons-round">filter_alt</span></button>
                     <div style="width: 1px; height: 24px; background: var(--border-color); margin: 0 4px;"></div>
                     <button class="icon-btn" id="btn-layout-1" title="1列表示" aria-label="1列表示"><span class="material-icons-round">view_list</span></button>
@@ -1911,20 +1916,72 @@
     </header>
 
     <main>
+        <!-- Home View -->
+        <div id="home-view-container">
+            <div class="home-view">
+                <div class="home-hero">
+                    <h1>今日はどんな曲を聴きますか？</h1>
+                    <p id="home-hero-note">新着曲と、あなたの好みに合わせたおすすめをお届けします。</p>
+                </div>
+                <section class="home-section" id="home-continue-section" hidden>
+                    <div class="home-section-head"><h2>続きから再生</h2></div>
+                    <div id="home-continue"></div>
+                </section>
+                <section class="home-section" aria-labelledby="home-recommend-title">
+                    <div class="home-section-head">
+                        <h2 id="home-recommend-title">おすすめ</h2>
+                        <span class="home-section-note">よく聴くユニット・キャラクターから選曲</span>
+                    </div>
+                    <div id="home-recommend"></div>
+                </section>
+                <section class="home-section" aria-labelledby="home-new-title">
+                    <div class="home-section-head">
+                        <h2 id="home-new-title">新着曲</h2>
+                        <span class="home-section-note">公開日時が新しい順</span>
+                    </div>
+                    <div id="home-new" class="home-rail"></div>
+                </section>
+                <section class="home-section" aria-labelledby="home-playlists-title">
+                    <div class="home-section-head">
+                        <h2 id="home-playlists-title">再生リスト</h2>
+                        <button type="button" class="secondary-btn" id="home-playlists-all">すべて見る</button>
+                    </div>
+                    <div id="home-playlists" class="home-playlist-grid"></div>
+                </section>
+                <section class="home-section" aria-labelledby="home-units-title">
+                    <div class="home-section-head"><h2 id="home-units-title">ユニットから探す</h2></div>
+                    <div id="home-units" class="entrance-grid"></div>
+                </section>
+                <section class="home-section" aria-labelledby="home-chars-title">
+                    <div class="home-section-head"><h2 id="home-chars-title">キャラクターから探す</h2></div>
+                    <div id="home-chars" class="char-rail"></div>
+                </section>
+                <section class="home-section" aria-labelledby="home-categories-title">
+                    <div class="home-section-head"><h2 id="home-categories-title">カテゴリから探す</h2></div>
+                    <div id="home-categories" class="entrance-grid"></div>
+                </section>
+            </div>
+        </div>
+
         <!-- List View -->
-        <div id="list-view-container">
+        <div id="list-view-container" style="display: none;">
+            <div class="library-header">
+                <h1>ライブラリ</h1>
+                <span class="library-count" id="library-count"></span>
+            </div>
+            <div class="library-search-row">
+                <div class="search-bar" id="main-search-bar">
+                    <span class="material-icons-round">search</span>
+                    <input type="text" id="search-input" placeholder="タイトル、読み方、クリエイターで検索" aria-label="楽曲を検索">
+                </div>
+                <button type="button" class="secondary-btn" id="library-filter-btn">
+                    <span class="material-icons-round">tune</span>絞り込み
+                </button>
+            </div>
+            <div class="active-filter-chips" id="active-filter-chips"></div>
             <!-- Filter Panel -->
             
             <div id="filter-panel" class="panel">
-                <div class="filter-section">
-                    <div class="filter-title">検索</div>
-                    <div class="filter-search-large">
-                        <div class="search-bar" id="main-search-bar">
-                            <span class="material-icons-round">search</span>
-                            <input type="text" id="search-input" placeholder="タイトル、読み方、クリエイターで検索">
-                        </div>
-                    </div>
-                </div>
                 <div class="filter-section">
                     <div class="filter-title">検索条件</div>
                     <label class="search-operator-control search-operator-control-block">
@@ -2182,6 +2239,20 @@
             </section>
 
             <section class="settings-card">
+                <h2>おすすめ</h2>
+                <div class="settings-detail-action">
+                    <div>
+                        <strong>視聴履歴の集計</strong>
+                        <small id="listen-stats-summary">よく聴くユニット・キャラクターをこのブラウザ内でのみ集計します。</small>
+                    </div>
+                    <button type="button" class="secondary-btn" id="reset-listen-stats">
+                        <span class="material-icons-round">restart_alt</span>
+                        リセット
+                    </button>
+                </div>
+            </section>
+
+            <section class="settings-card">
                 <h2>読み上げ</h2>
                 <div class="setting-row">
                     <div class="setting-row-text">
@@ -2286,19 +2357,22 @@
     
     <!-- 展開メニューバー -->
     <div id="side-menu-overlay"></div>
-    <aside id="side-menu" aria-hidden="true" inert>
+    <aside id="side-menu" aria-label="メインナビゲーション">
         <div class="side-menu-header">
-            <div class="side-menu-title">メニュー</div>
+            <div class="side-menu-title">Sekai Music DB</div>
             <button type="button" class="icon-btn" id="side-menu-close" title="メニューを閉じる" aria-label="メニューを閉じる">
                 <span class="material-icons-round">close</span>
             </button>
         </div>
         <nav class="side-menu-list" aria-label="画面移動">
-            <button type="button" class="side-menu-btn active" id="menu-view-list">
-                <span class="material-icons-round">queue_music</span><span>一覧</span>
+            <button type="button" class="side-menu-btn active" id="menu-view-home">
+                <span class="material-icons-round">home</span><span>ホーム</span>
+            </button>
+            <button type="button" class="side-menu-btn" id="menu-view-list">
+                <span class="material-icons-round">library_music</span><span>ライブラリ</span>
             </button>
             <button type="button" class="side-menu-btn" id="menu-view-player">
-                <span class="material-icons-round">play_circle</span><span>プレイヤー</span>
+                <span class="material-icons-round">queue_music</span><span>再生リスト</span>
             </button>
             <button type="button" class="side-menu-btn" id="menu-view-settings">
                 <span class="material-icons-round">settings</span><span>設定</span>
@@ -2383,6 +2457,7 @@
     <script src="./js/app-core.js"></script>
     <script src="./js/playback-engine.js"></script>
     <script src="./js/lyrics.js"></script>
+    <script src="./js/recommendations.js"></script>
     <script>
         const DB_BASE = 'https://sekai-world.github.io/sekai-master-db-diff';
         const ASSET_BASE = 'https://storage.sekai.best/sekai-jp-assets';
@@ -2554,7 +2629,7 @@
         }
 
         function initializeOverlays() {
-            document.querySelectorAll('.modal-overlay, #side-menu').forEach((element) => {
+            document.querySelectorAll('.modal-overlay').forEach((element) => {
                 if (!element.classList.contains('show')) {
                     element.setAttribute('inert', '');
                     element.setAttribute('aria-hidden', 'true');
@@ -2676,6 +2751,11 @@
         let modalIsSeeking = false;
         let closeSideMenuFromOutside = null;
         let lastPositionUiUpdate = 0;
+
+        const Rec = window.Recommendations || null;
+        let listenStats = Rec ? Rec.parseStats(safeStorage.get(Rec.STORAGE_KEY)) : null;
+        const listenTracker = Rec ? Rec.createListenTracker() : null;
+        let showAppView = null;
 
         let skipSilence = safeStorage.get('skipSilence') === 'true';
         let defaultVocalPref = normalizeDefaultVocalPref(safeStorage.get('defaultVocalPref'));
@@ -2831,6 +2911,12 @@
             if (searchInput) {
                 searchInput.addEventListener('input', (e) => {
                     draft.searchTerm = e.target.value.trim();
+                    if (filter === listFilter) {
+                        // The library search box lives outside the panel,
+                        // so it applies as you type.
+                        listFilter.active.searchTerm = draft.searchTerm;
+                        scheduleLibrarySearchRender();
+                    }
                 });
             }
             const operatorSelect = uiRef(filter.ids.operator);
@@ -4011,6 +4097,7 @@
                 updateRepeatShuffleUI();
                 renderList();
                 restorePlaybackState();
+                renderHome();
                 syncPlaybackUI();
                 updatePositionUI(true);
                 loaded = true;
@@ -4665,8 +4752,490 @@
         });
 
 
+
+        /* ------------------------------------------------------ home */
+        function musicUnitId(music) {
+            const tagIds = tagMap.get(music.id) || [];
+            return tagIds.find(t => String(t) !== 'all') || 'other';
+        }
+
+        function vocalCharacterKeys(vocal) {
+            const chars = vocal && Array.isArray(vocal.characters) ? vocal.characters : [];
+            return chars
+                .filter(c => c && typeof c === 'object' && c.characterId != null)
+                .map(c => `${c.characterType === 'game_character' ? 'game' : 'outside'}_${c.characterId}`);
+        }
+
+        function updateListenStatsSummary() {
+            const el = uiRef('listen-stats-summary');
+            if (!el) return;
+            const total = listenStats ? listenStats.total : 0;
+            el.textContent = total > 0
+                ? `これまでに${total}回分の視聴をこのブラウザ内で集計しています。`
+                : 'よく聴くユニット・キャラクターをこのブラウザ内でのみ集計します。';
+        }
+
+        function resetListenStats() {
+            if (!confirm('視聴履歴の集計をリセットしますか？\nおすすめの選曲が初期状態に戻ります。')) return;
+            if (Rec) safeStorage.remove(Rec.STORAGE_KEY);
+            listenStats = Rec ? Rec.emptyStats() : null;
+            if (listenTracker) listenTracker.markCounted();
+            updateListenStatsSummary();
+            renderHome();
+            showToast('視聴履歴の集計をリセットしました。');
+        }
+
+        // Observe-only listening aggregation. Never influences playback,
+        // speech, or queue transitions; failures are swallowed.
+        function observeListening(type, detail) {
+            if (!Rec || !listenTracker) return;
+            try {
+                const entry = detail?.entry || playbackEngine?.currentEntry || null;
+                if (type === 'track') {
+                    if (entry?.payload?.music) {
+                        listenTracker.start({
+                            musicId: entry.payload.music.id,
+                            unit: musicUnitId(entry.payload.music),
+                            characters: vocalCharacterKeys(entry.payload.vocal)
+                        });
+                    } else {
+                        listenTracker.reset();
+                    }
+                    return;
+                }
+                if (type === 'ended-queue') {
+                    listenTracker.rearm();
+                    return;
+                }
+                if (type !== 'position' && type !== 'pause' && type !== 'playing') return;
+                const audio = playbackEngine?.audio;
+                if (!audio) return;
+                const event = listenTracker.observe({
+                    position: audio.currentTime,
+                    duration: audio.duration,
+                    playing: type !== 'pause' &&
+                        playbackEngine.state?.intent === 'playing' && !audio.paused,
+                    seek: detail?.seek === true,
+                    nowMs: performance.now()
+                });
+                if (event) {
+                    listenStats = Rec.recordListen(listenStats, event, Date.now());
+                    safeStorage.set(Rec.STORAGE_KEY, Rec.serializeStats(listenStats));
+                    updateListenStatsSummary();
+                }
+            } catch (e) {
+                console.warn('listen stats observation failed:', e);
+            }
+        }
+
+        let librarySearchRenderTimer = null;
+        function scheduleLibrarySearchRender() {
+            if (librarySearchRenderTimer !== null) clearTimeout(librarySearchRenderTimer);
+            librarySearchRenderTimer = setTimeout(() => {
+                librarySearchRenderTimer = null;
+                renderList();
+            }, 180);
+        }
+
+        function openLibraryWithFilter(mutator) {
+            Core.resetFilterState(listFilter.active);
+            mutator(listFilter.active);
+            syncDraftFromActive(listFilter);
+            syncFilterPanelUI(listFilter);
+            if (showAppView) showAppView('list');
+        }
+
+        let recommendItems = [];
+        let recommendIndex = 0;
+        let recommendTimer = null;
+        let recommendPaused = false;
+
+        function stopRecommendCarousel() {
+            if (recommendTimer !== null) {
+                clearInterval(recommendTimer);
+                recommendTimer = null;
+            }
+        }
+
+        function startRecommendCarousel() {
+            stopRecommendCarousel();
+            if (recommendItems.length <= 1) return;
+            if (typeof window.matchMedia === 'function' &&
+                window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            recommendTimer = setInterval(() => {
+                if (recommendPaused || document.visibilityState !== 'visible') return;
+                if (uiRef('home-view-container')?.style.display === 'none') return;
+                showRecommendSlide(recommendIndex + 1);
+            }, 6000);
+        }
+
+        function buildRecommendCandidates() {
+            const candidates = [];
+            musics.forEach(music => {
+                const vocal = getDefaultVocal(music, vocalMap.get(music.id) || []);
+                if (!vocal || !vocal.assetbundleName) return;
+                candidates.push({
+                    id: music.id,
+                    unit: musicUnitId(music),
+                    characters: vocalCharacterKeys(vocal),
+                    publishedAt: music.publishedAt || 0,
+                    music,
+                    vocal
+                });
+            });
+            return candidates;
+        }
+
+        function showRecommendSlide(index) {
+            const container = uiRef('home-recommend');
+            if (!container || recommendItems.length === 0) return;
+            recommendIndex = ((index % recommendItems.length) + recommendItems.length) %
+                recommendItems.length;
+            const item = recommendItems[recommendIndex];
+            const music = item.music;
+            const vocalName = getVocalDisplayName(item.vocal);
+            const credits = [music.lyricist, music.composer, music.arranger]
+                .filter(Boolean).join(' / ');
+            container.innerHTML = '';
+            const card = document.createElement('div');
+            card.className = 'home-card recommend-card';
+            const slide = document.createElement('div');
+            slide.className = 'recommend-slide';
+            slide.innerHTML = `
+                <img ${getImageAttributes(getJacketUrl(music.id), music.title, true)}>
+                <div class="recommend-info">
+                    <span class="recommend-badge"><span class="material-icons-round" style="font-size:15px;">auto_awesome</span>おすすめ</span>
+                    <div class="recommend-title" title="${escapeHTML(music.title)}">${escapeHTML(music.title)}</div>
+                    <div class="recommend-meta">${escapeHTML(getTagName(music.id))}・歌唱: ${escapeHTML(vocalName)}${credits ? `<br>${escapeHTML(credits)}` : ''}</div>
+                    <div class="recommend-actions">
+                        <button type="button" class="primary-btn" data-action="play"><span class="material-icons-round">play_arrow</span>再生</button>
+                        <button type="button" class="secondary-btn" data-action="detail">詳細</button>
+                    </div>
+                </div>`;
+            slide.querySelector('[data-action="play"]').addEventListener('click', () => {
+                playSingleTrack(music, item.vocal);
+            });
+            slide.querySelector('[data-action="detail"]').addEventListener('click', () => {
+                openDetail(music);
+            });
+            card.appendChild(slide);
+
+            if (recommendItems.length > 1) {
+                const controls = document.createElement('div');
+                controls.className = 'recommend-controls';
+                const dots = document.createElement('div');
+                dots.className = 'recommend-dots';
+                recommendItems.forEach((entry, i) => {
+                    const dot = document.createElement('button');
+                    dot.type = 'button';
+                    dot.className = `recommend-dot${i === recommendIndex ? ' active' : ''}`;
+                    dot.setAttribute('aria-label', `おすすめ${i + 1}曲目: ${entry.music.title}`);
+                    dot.addEventListener('click', () => showRecommendSlide(i));
+                    dots.appendChild(dot);
+                });
+                const nav = document.createElement('div');
+                nav.className = 'recommend-nav';
+                const prev = document.createElement('button');
+                prev.type = 'button';
+                prev.className = 'icon-btn';
+                prev.setAttribute('aria-label', '前のおすすめ');
+                prev.innerHTML = '<span class="material-icons-round">chevron_left</span>';
+                prev.addEventListener('click', () => showRecommendSlide(recommendIndex - 1));
+                const next = document.createElement('button');
+                next.type = 'button';
+                next.className = 'icon-btn';
+                next.setAttribute('aria-label', '次のおすすめ');
+                next.innerHTML = '<span class="material-icons-round">chevron_right</span>';
+                next.addEventListener('click', () => showRecommendSlide(recommendIndex + 1));
+                nav.append(prev, next);
+                controls.append(dots, nav);
+                card.appendChild(controls);
+            }
+
+            const pauseCarousel = () => { recommendPaused = true; };
+            const resumeCarousel = () => { recommendPaused = false; };
+            card.addEventListener('mouseenter', pauseCarousel);
+            card.addEventListener('mouseleave', resumeCarousel);
+            card.addEventListener('focusin', pauseCarousel);
+            card.addEventListener('focusout', resumeCarousel);
+            card.addEventListener('touchstart', pauseCarousel, { passive: true });
+            card.addEventListener('touchend', resumeCarousel, { passive: true });
+            container.appendChild(card);
+        }
+
+        function renderHomeRecommend() {
+            const container = uiRef('home-recommend');
+            if (!container) return;
+            if (!Rec || musics.length === 0) {
+                recommendItems = [];
+                container.innerHTML = '<div class="home-card home-empty">おすすめを表示できる曲がありません。</div>';
+                stopRecommendCarousel();
+                return;
+            }
+            recommendItems = Rec.selectRecommendations({
+                candidates: buildRecommendCandidates(),
+                stats: listenStats,
+                count: 5,
+                excludeIds: currentMusic ? [currentMusic.id] : []
+            });
+            recommendIndex = 0;
+            if (recommendItems.length === 0) {
+                container.innerHTML = '<div class="home-card home-empty">おすすめを表示できる曲がありません。</div>';
+                stopRecommendCarousel();
+                return;
+            }
+            showRecommendSlide(0);
+            startRecommendCarousel();
+        }
+
+        function renderHomeContinue() {
+            const section = uiRef('home-continue-section');
+            const container = uiRef('home-continue');
+            if (!section || !container) return;
+            if (!currentMusic) {
+                section.hidden = true;
+                container.innerHTML = '';
+                return;
+            }
+            section.hidden = false;
+            const isPlaying = playbackEngine?.state?.intent === 'playing';
+            container.innerHTML = '';
+            const card = document.createElement('div');
+            card.className = 'home-card continue-card';
+            card.innerHTML = `
+                <img ${getImageAttributes(getJacketUrl(currentMusic.id), currentMusic.title, true)}>
+                <div class="continue-info">
+                    <div class="continue-label">${isPlaying ? '再生中' : '一時停止中'}</div>
+                    <div class="continue-title" title="${escapeHTML(currentMusic.title)}">${escapeHTML(currentMusic.title)}</div>
+                    <div class="continue-vocal">${escapeHTML(currentVocal ? getVocalDisplayName(currentVocal) : '')}</div>
+                </div>
+                <div class="continue-actions">
+                    <button type="button" class="primary-btn" data-action="toggle">
+                        <span class="material-icons-round">${isPlaying ? 'pause' : 'play_arrow'}</span>${isPlaying ? '一時停止' : '再生'}
+                    </button>
+                    <button type="button" class="secondary-btn" data-action="open">プレイヤーを開く</button>
+                </div>`;
+            card.querySelector('[data-action="toggle"]').addEventListener('click', () => {
+                togglePlayback();
+                renderHomeContinue();
+            });
+            card.querySelector('[data-action="open"]').addEventListener('click', () => {
+                if (playingPlaylistId) {
+                    activePlaylistId = playingPlaylistId;
+                    if (showAppView) showAppView('player', { activePlaylist: true });
+                } else {
+                    openDetail(currentMusic);
+                }
+            });
+            container.appendChild(card);
+        }
+
+        function renderHome() {
+            if (!uiRef('home-view-container')) return;
+            renderHomeContinue();
+            renderHomeRecommend();
+
+            const newContainer = uiRef('home-new');
+            if (newContainer) {
+                newContainer.innerHTML = '';
+                const newest = musics.slice()
+                    .sort((a, b) => (b.publishedAt || 0) - (a.publishedAt || 0))
+                    .slice(0, 5);
+                if (newest.length === 0) {
+                    newContainer.innerHTML = '<div class="home-card home-empty">新着曲がありません。</div>';
+                }
+                newest.forEach((music, i) => {
+                    newContainer.appendChild(createMusicCard(music, {
+                        isFirst: i === 0,
+                        playing: !!currentMusic && currentMusic.id === music.id,
+                        label: `${music.title}の詳細を開く`,
+                        sortKey: 'publishedAt',
+                        sortDiff: 'easy',
+                        onClick: () => openDetail(music)
+                    }));
+                });
+            }
+
+            const playlistContainer = uiRef('home-playlists');
+            if (playlistContainer) {
+                playlistContainer.innerHTML = '';
+                if (playlists.length === 0) {
+                    playlistContainer.innerHTML = '<div class="home-card home-empty">再生リストがありません。</div>';
+                }
+                playlists.slice(0, 6).forEach(playlist => {
+                    const card = document.createElement('button');
+                    card.type = 'button';
+                    card.className = 'home-card home-playlist-card';
+                    const songIds = playlist.default
+                        ? musics.slice(0, 4).map(m => m.id)
+                        : (Array.isArray(playlist.tracks)
+                            ? playlist.tracks.map(t => t.songId)
+                            : playlist.songIds || []).slice(0, 4);
+                    const mosaic = document.createElement('span');
+                    mosaic.className = 'home-playlist-mosaic';
+                    if (songIds.length === 0) {
+                        mosaic.innerHTML = '<span class="mosaic-fallback"><span class="material-icons-round">queue_music</span></span>';
+                    } else {
+                        songIds.forEach(id => {
+                            const img = document.createElement('img');
+                            img.src = getJacketUrl(id);
+                            img.alt = '';
+                            img.loading = 'lazy';
+                            img.decoding = 'async';
+                            img.onerror = function () { handleImageError(this); };
+                            mosaic.appendChild(img);
+                        });
+                    }
+                    const count = playlist.default
+                        ? musics.length
+                        : (Array.isArray(playlist.tracks) ? playlist.tracks.length : (playlist.songIds || []).length);
+                    const text = document.createElement('span');
+                    text.className = 'home-playlist-text';
+                    text.innerHTML = `
+                        <span class="home-playlist-name">${escapeHTML(playlist.name)}</span>
+                        <span class="home-playlist-meta">${count}曲${playlist.id === playingPlaylistId ? '・再生中' : ''}</span>`;
+                    text.querySelector('.home-playlist-name').style.display = 'block';
+                    text.querySelector('.home-playlist-meta').style.display = 'block';
+                    card.append(mosaic, text);
+                    card.addEventListener('click', () => {
+                        activePlaylistId = playlist.id;
+                        if (showAppView) showAppView('player', { activePlaylist: true });
+                    });
+                    playlistContainer.appendChild(card);
+                });
+            }
+
+            const unitContainer = uiRef('home-units');
+            if (unitContainer) {
+                unitContainer.innerHTML = '';
+                TAG_DEF.filter(t => t.id !== 'all').forEach((tag, i) => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = `entrance-card tone-${i % 6}`;
+                    btn.innerHTML = `<span class="material-icons-round">${escapeHTML(tag.icon)}</span><span>${escapeHTML(tag.label)}</span>`;
+                    btn.addEventListener('click', () => openLibraryWithFilter(state => {
+                        state.activeTag = new Set([tag.id]);
+                    }));
+                    unitContainer.appendChild(btn);
+                });
+            }
+
+            const charContainer = uiRef('home-chars');
+            if (charContainer) {
+                charContainer.innerHTML = '';
+                gameChars.forEach(c => {
+                    const name = (c.firstName || '') + (c.givenName || '');
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'char-entrance';
+                    btn.setAttribute('aria-label', `${name}の曲を探す`);
+                    const img = createCharacterIcon(c.id, name, false);
+                    img.loading = 'lazy';
+                    const label = document.createElement('span');
+                    label.textContent = name;
+                    btn.append(img, label);
+                    btn.addEventListener('click', () => openLibraryWithFilter(state => {
+                        state.selectedChars = new Set([`game_${c.id}`]);
+                    }));
+                    charContainer.appendChild(btn);
+                });
+            }
+
+            const categoryContainer = uiRef('home-categories');
+            if (categoryContainer) {
+                categoryContainer.innerHTML = '';
+                const categories = [
+                    ...WRITTEN_DEF.filter(w => w.id !== 'all').map(w => ({
+                        icon: w.icon, label: w.label,
+                        apply: state => { state.activeWritten = w.id; }
+                    })),
+                    {
+                        icon: 'new_releases', label: '新着順',
+                        apply: state => { state.sortKey = 'publishedAt'; state.sortOrder = 'desc'; }
+                    },
+                    {
+                        icon: 'apps', label: 'すべての曲',
+                        apply: () => {}
+                    }
+                ];
+                categories.forEach((category, i) => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = `entrance-card tone-${(i + 2) % 6}`;
+                    btn.innerHTML = `<span class="material-icons-round">${escapeHTML(category.icon)}</span><span>${escapeHTML(category.label)}</span>`;
+                    btn.addEventListener('click', () => openLibraryWithFilter(category.apply));
+                    categoryContainer.appendChild(btn);
+                });
+            }
+        }
+
+        function renderActiveFilterChips(filteredCount) {
+            const countEl = uiRef('library-count');
+            if (countEl) countEl.textContent = `${filteredCount}曲`;
+            const container = uiRef('active-filter-chips');
+            if (!container) return;
+            container.innerHTML = '';
+            const active = listFilter.active;
+            const chips = [];
+            if (active.searchTerm) {
+                chips.push({
+                    label: `検索: ${active.searchTerm}`,
+                    clear: () => { active.searchTerm = ''; }
+                });
+            }
+            const allTags = active.activeTag.size === 0 || active.activeTag.has('all');
+            if (!allTags) {
+                active.activeTag.forEach(tagId => {
+                    const def = TAG_DEF.find(t => t.id === tagId);
+                    chips.push({
+                        label: def ? def.label : tagId,
+                        clear: () => { active.activeTag.delete(tagId); }
+                    });
+                });
+            }
+            if (active.activeWritten !== 'all') {
+                const def = WRITTEN_DEF.find(w => w.id === active.activeWritten);
+                chips.push({
+                    label: def ? def.label : active.activeWritten,
+                    clear: () => { active.activeWritten = 'all'; }
+                });
+            }
+            active.selectedChars.forEach(key => {
+                const [type, id] = key.split('_');
+                const name = type === 'game'
+                    ? ((gameCharMap.get(Number(id))?.firstName || '') +
+                       (gameCharMap.get(Number(id))?.givenName || ''))
+                    : (outCharMap.get(Number(id))?.name || '');
+                chips.push({
+                    label: name || key,
+                    clear: () => { active.selectedChars.delete(key); }
+                });
+            });
+            if (active.publishedFrom || active.publishedTo) {
+                chips.push({
+                    label: `公開日: ${active.publishedFrom || ''}〜${active.publishedTo || ''}`,
+                    clear: () => { active.publishedFrom = ''; active.publishedTo = ''; }
+                });
+            }
+            chips.forEach(chip => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'active-filter-chip';
+                btn.setAttribute('aria-label', `${chip.label}の絞り込みを解除`);
+                btn.innerHTML = `<span>${escapeHTML(chip.label)}</span><span class="material-icons-round">close</span>`;
+                btn.addEventListener('click', () => {
+                    chip.clear();
+                    syncDraftFromActive(listFilter);
+                    syncFilterPanelUI(listFilter);
+                    renderList();
+                });
+                container.appendChild(btn);
+            });
+        }
+
         function setupUI() {
             const views = {
+                home: uiRef('home-view-container'),
                 list: uiRef('list-view-container'),
                 player: uiRef('player-view-container'),
                 settings: uiRef('settings-view-container'),
@@ -4680,6 +5249,7 @@
             const sideMenuOverlay = uiRef('side-menu-overlay');
             const sideMenuClose = uiRef('side-menu-close');
             const menuButtons = {
+                home: uiRef('menu-view-home'),
                 list: uiRef('menu-view-list'),
                 player: uiRef('menu-view-player'),
                 settings: uiRef('menu-view-settings')
@@ -4716,7 +5286,7 @@
                     if (btn) btn.classList.toggle('active', key === activeKey);
                 });
             };
-            syncMenuActive('list');
+            syncMenuActive('home');
 
             if (menuToggleBtn) {
                 menuToggleBtn.addEventListener('click', () => {
@@ -4739,7 +5309,10 @@
                 playerOnlyControls.style.display = view === 'player' ? 'flex' : 'none';
                 uiRef('filter-panel').classList.remove('show');
                 uiRef('p-filter-panel').classList.remove('show');
-                if (view === 'list') {
+                if (view === 'home') {
+                    renderHome();
+                    window.scrollTo({ top: 0, behavior: 'auto' });
+                } else if (view === 'list') {
                     syncDraftFromActive(listFilter);
                     syncFilterPanelUI(listFilter);
                     renderList();
@@ -4748,14 +5321,34 @@
                     else showPlaylistSelectionView();
                 } else {
                     updateSpeechSettingsUI();
+                    updateListenStatsSummary();
                     window.scrollTo({ top: 0, behavior: 'auto' });
                 }
                 updateMiniPlayerVisibility();
                 syncMenuActive(view);
-                closeSideMenu();
+                if (view !== 'home') stopRecommendCarousel();
             };
+            showAppView = showView;
 
+            if (menuButtons.home) {
+                menuButtons.home.addEventListener('click', () => showView('home'));
+            }
             menuButtons.list.addEventListener('click', () => showView('list'));
+            const libraryFilterBtn = uiRef('library-filter-btn');
+            if (libraryFilterBtn) {
+                libraryFilterBtn.addEventListener('click', () => {
+                    openListPanel();
+                    uiRef('p-filter-panel').classList.remove('show');
+                });
+            }
+            const homePlaylistsAll = uiRef('home-playlists-all');
+            if (homePlaylistsAll) {
+                homePlaylistsAll.addEventListener('click', () => showView('player'));
+            }
+            const resetListenStatsBtn = uiRef('reset-listen-stats');
+            if (resetListenStatsBtn) {
+                resetListenStatsBtn.addEventListener('click', resetListenStats);
+            }
             menuButtons.player.addEventListener('click', () => showView('player'));
             if (menuButtons.settings) {
                 menuButtons.settings.addEventListener('click', () => showView('settings'));
@@ -4867,7 +5460,7 @@
                     if (views.speech.style.display !== 'none') {
                         showView('settings');
                     } else if (views.settings.style.display !== 'none') {
-                        showView('list');
+                        showView('home');
                     } else {
                         closeSideMenu();
                     }
@@ -5010,6 +5603,7 @@
                 !!playingPlaylistId &&
                 activePlaylistId === playingPlaylistId;
             const shouldShow = !!currentMusic && (
+                visible('home-view-container') ||
                 visible('list-view-container') ||
                 visible('settings-view-container') ||
                 visible('speech-settings-view-container') ||
@@ -5143,6 +5737,12 @@
             if (!container) return;
             highlightedListCard = null;
             const filtered = Core.filterAndSortMusics(musics, listFilter.active, filterResultCache);
+            renderActiveFilterChips(filtered.length);
+            if (filtered.length === 0) {
+                disconnectProgressiveObserver(mainListRenderState);
+                container.innerHTML = '<div class="list-empty">条件に合う曲がありません。検索や絞り込みを変更してください。</div>';
+                return;
+            }
             renderProgressiveList(container, mainListRenderState, filtered,
                 LIST_INITIAL_BATCH, LIST_APPEND_BATCH, (m, isFirst) => createMusicCard(m, {
                     isFirst,
@@ -6413,6 +7013,8 @@
                 preloadUpcomingJackets();
                 syncPlaybackUI();
                 updatePositionUI(true);
+                observeListening(type, detail);
+                if (uiRef('home-view-container')?.style.display !== 'none') renderHomeContinue();
                 return;
             }
 
@@ -6421,6 +7023,7 @@
                 evaluateSpeechJob();
                 syncPlaybackUI();
                 updatePositionUI(true);
+                observeListening(type, detail);
                 return;
             }
 
@@ -6428,6 +7031,7 @@
                 cancelSpeechUtterance();
                 syncPlaybackUI();
                 updatePositionUI(true);
+                observeListening(type, detail);
                 return;
             }
 
@@ -6444,6 +7048,7 @@
                     if (job && !job.announced && !job.queued) scheduleEndSpeech(job);
                 }
                 updatePositionUI(detail.seek === true);
+                observeListening(type, detail);
                 return;
             }
 
@@ -6458,6 +7063,7 @@
                 speechFreshJobOnNextPlay = true;
                 syncPlaybackUI();
                 updatePositionUI(true);
+                observeListening(type, detail);
                 return;
             }
 
