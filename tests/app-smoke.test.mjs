@@ -1079,12 +1079,19 @@ test('smoke: update toast stays visible and clear of the mini player', () => {
 
 test('smoke: recommend crossfade, rounded blur hosts, playlist and lyrics polish', () => {
     const css = fs.readFileSync(path.join(repoDir, 'css/redesign.css'), 'utf8');
-    // Recommend slides crossfade (opacity/transform only), never swap
-    // abruptly, and the outgoing card is removed after the transition.
+    // Recommend slides are pre-rendered and stacked; switching only
+    // toggles classes (opacity/translate3d transition). Rebuilding the
+    // card DOM per auto-advance caused a one-frame hitch and layout
+    // shift below the card.
+    assert.ok(indexHtml.includes('recommend-stack'), 'recommend slides should be pre-rendered in a stack');
     assert.ok(indexHtml.includes('recommend-leaving'), 'outgoing recommend card should crossfade');
     assert.ok(indexHtml.includes('recommend-entering'), 'incoming recommend card should crossfade');
-    assert.ok(css.includes('@keyframes recommendEnter'), 'recommend enter keyframes should exist');
-    assert.ok(css.includes('@keyframes recommendLeave'), 'recommend leave keyframes should exist');
+    assert.ok(css.includes('.recommend-stack > .recommend-card'),
+        'stacked recommend cards should share one grid cell');
+    assert.ok(!css.includes('@keyframes recommendEnter'),
+        'recommend switch must not rebuild/repaint via keyframe scale animation');
+    assert.ok(indexHtml.includes('img.decode()'),
+        'recommend jackets should be decoded before the switch frame');
     // Blurred backdrops are clipped to the card radius on every host.
     for (const host of ['.recommend-card', '.continue-card', '.player-main', '.home-hero']) {
         assert.ok(css.includes(host), `${host} should be styled`);
@@ -1102,6 +1109,14 @@ test('smoke: recommend crossfade, rounded blur hosts, playlist and lyrics polish
     assert.ok(indexHtml.includes('lyrics-sub'), 'lyrics panel should carry the seek hint');
     // Library list rows keep the mock proportions.
     assert.ok(css.includes('.layout-1 .music-art'), 'list rows should size the jacket');
+    // Picker: whole-row tap target, selected badge, selected-only filter.
+    assert.ok(indexHtml.includes('playlist-picker-selected-only'),
+        'picker should offer a selected-only filter');
+    assert.ok(indexHtml.includes('selected-badge'),
+        'picker rows should badge their selection');
+    // Song rows: left-aligned text with a visible jacket/text boundary.
+    assert.ok(css.includes('.layout-1 .music-item .info-container'),
+        'list rows should separate jacket and text areas');
 });
 
 test('smoke: persistent navigation is never made inert', () => {

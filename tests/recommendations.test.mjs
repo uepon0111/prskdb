@@ -13,8 +13,8 @@ function seededRandom(seed) {
     };
 }
 
-function candidate(id, unit, characters, publishedAt = 0) {
-    return { id, unit, characters, publishedAt };
+function candidate(id, unit, characters, publishedAt = 0, creators = []) {
+    return { id, unit, characters, publishedAt, creators };
 }
 
 test('listen threshold is 30s, or half for shorter tracks', () => {
@@ -31,7 +31,7 @@ test('tracker counts once after actually hearing the threshold', () => {
     for (let pos = 0; pos <= 31; pos += 1) {
         event = tracker.observe({ position: pos, duration: 180, playing: true }) || event;
     }
-    assert.deepEqual(event, { musicId: '1', unit: 'idol', characters: ['game_1'] });
+    assert.deepEqual(event, { musicId: '1', unit: 'idol', characters: ['game_1'], creators: [] });
     // No second count for the same activation.
     assert.equal(tracker.observe({ position: 60, duration: 180, playing: true }), null);
 });
@@ -165,4 +165,62 @@ test('no history falls back to newest plus unit-diverse random', () => {
     assert.deepEqual(picked.slice(0, 3).map(c => c.id), [2, 3, 4]);
     const units = new Set(picked.map(c => c.unit));
     assert.ok(units.size >= 4, `expected unit diversity, got ${[...units]}`);
+});
+
+test('creator names split joint credits but keep single names intact', () => {
+    assert.deepEqual(
+        Rec.creatorKeysOf({ lyricist: 'Giga、TeddyLoid', composer: '八王子P / Giga', arranger: 'Giga' }),
+        ['giga', 'teddyloid', '八王子p']);
+    // ・ and parenthesised aliases are part of one name, "-" is no credit.
+    assert.deepEqual(
+        Rec.creatorKeysOf({ lyricist: 'ユリイ・カノン', composer: '堀江晶太(kemu)', arranger: '-' }),
+        ['ユリイ・カノン', '堀江晶太(kemu)']);
+    assert.deepEqual(Rec.creatorKeysOf(['まらしぃ＆じん', ' Rockwell ']),
+        ['まらしぃ', 'じん', 'rockwell']);
+    assert.deepEqual(Rec.creatorKeysOf(null), []);
+});
+
+test('recordListen aggregates creators once per track across roles', () => {
+    let stats = Rec.emptyStats();
+    stats = Rec.recordListen(stats, {
+        musicId: 10, unit: 'idol', characters: [],
+        creators: { lyricist: 'DECO*27', composer: 'DECO*27', arranger: 'DECO*27' }
+    }, 1000);
+    stats = Rec.recordListen(stats, {
+        musicId: 11, unit: 'street', characters: [],
+        creators: ['DECO*27', '40mP']
+    }, 2000);
+    assert.equal(stats.creators['deco*27'], 2);
+    assert.equal(stats.creators['40mp'], 1);
+    // Stats stored before creator aggregation existed still load.
+    const legacy = Rec.parseStats(JSON.stringify({
+        total: 1, songs: { 1: { c: 1, last: 5 } }, units: { idol: 1 }, chars: {}, recent: ['1']
+    }));
+    assert.deepEqual(legacy.creators, {});
+    assert.equal(legacy.total, 1);
+});
+
+test('recommendations favour familiar creators and fewer plays', () => {
+    let stats = Rec.emptyStats();
+    for (let i = 0; i < 8; i++) {
+        stats = Rec.recordListen(stats, {
+            musicId: 300 + i, unit: 'other', characters: [],
+            creators: { lyricist: 'じん', composer: 'じん', arranger: 'じん' }
+        }, 1000 + i);
+    }
+    const candidates = [
+        candidate(1, 'other', [], 0, ['じん']),       // familiar creator, unplayed
+        candidate(2, 'other', [], 0, ['じん']),       // familiar creator, played a lot
+        candidate(3, 'other', [], 0, ['知らない人']),  // unfamiliar, unplayed
+        candidate(4, 'other', [], 0, ['じん', '誰か']),
+        candidate(5, 'other', [], 0, []),
+        candidate(6, 'other', [], 0, ['別の人'])
+    ];
+    stats.songs['2'] = { c: 12, last: 1 };
+    const picked = Rec.selectRecommendations({
+        candidates, stats, count: 3, random: seededRandom(42)
+    }).map(c => c.id);
+    assert.equal(picked.length, 3);
+    assert.ok(picked.includes(1), `expected unplayed familiar-creator track in ${picked}`);
+    assert.ok(!picked.includes(2), `heavily played track should not dominate: ${picked}`);
 });

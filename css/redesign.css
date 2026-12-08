@@ -1685,51 +1685,73 @@ body::before {
     border-radius: inherit;
 }
 
-/* Recommend crossfade: outgoing and incoming cards share one grid cell
-   and fade/slide with opacity/transform only (compositor work, no large
-   repaints), so jacket + blurred backdrop + text change smoothly. */
+/* Recommend crossfade: all slides are pre-rendered and stacked in one
+   grid cell (constant height = tallest slide, no layout shift below),
+   and switching only toggles classes. The transition is opacity /
+   translate3d only -- no scale, no DOM rebuild, no fresh blurred
+   backdrop paint in the switch frame, which previously read as a
+   one-frame hitch on every auto-advance. */
 #home-recommend {
-    display: grid;
+    display: block;
 }
-#home-recommend > .recommend-card,
 #home-recommend > .home-empty {
-    grid-area: 1 / 1;
     min-width: 0;
 }
-.recommend-card.recommend-entering {
-    z-index: 1;
-    animation: recommendEnter 0.65s cubic-bezier(0.22, 0.7, 0.25, 1) both;
+.recommend-stack {
+    position: relative;
+    display: grid;
 }
-.recommend-card.recommend-entering[data-direction="-1"] {
-    animation-name: recommendEnterBack;
-}
-.recommend-card.recommend-leaving {
-    z-index: 0;
+.recommend-stack > .recommend-card {
+    grid-area: 1 / 1;
+    min-width: 0;
+    padding-bottom: 74px;
+    opacity: 0;
+    visibility: hidden;
     pointer-events: none;
-    animation: recommendLeave 0.65s cubic-bezier(0.22, 0.7, 0.25, 1) both;
+    transform: translate3d(18px, 0, 0);
+    transition: opacity 0.6s ease, transform 0.6s cubic-bezier(0.22, 0.7, 0.25, 1),
+        visibility 0s linear 0.6s;
 }
-.recommend-card.recommend-leaving[data-direction="-1"] {
-    animation-name: recommendLeaveBack;
+#home-recommend[data-direction="-1"] .recommend-stack > .recommend-card {
+    transform: translate3d(-18px, 0, 0);
 }
-.recommend-entering .recommend-slide,
-.recommend-leaving .recommend-slide {
+.recommend-stack > .recommend-card.is-active {
+    z-index: 1;
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translate3d(0, 0, 0);
+    transition-delay: 0s;
+    will-change: opacity, transform;
+}
+.recommend-stack > .recommend-card.recommend-leaving {
+    z-index: 0;
+    opacity: 0;
+    visibility: visible;
+    pointer-events: none;
+    transform: translate3d(-14px, 0, 0);
+    will-change: opacity, transform;
+}
+#home-recommend[data-direction="-1"] .recommend-stack > .recommend-card.recommend-leaving {
+    transform: translate3d(14px, 0, 0);
+}
+#home-recommend.recommend-instant .recommend-stack > .recommend-card {
+    transition: none !important;
+}
+.recommend-slide {
     animation: none;
 }
-@keyframes recommendEnter {
-    from { opacity: 0; transform: translate3d(22px, 0, 0) scale(0.995); }
-    to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+.recommend-stack > .recommend-controls {
+    position: absolute;
+    left: 20px;
+    right: 20px;
+    bottom: 16px;
+    z-index: 2;
+    margin-top: 0;
+    pointer-events: none;
 }
-@keyframes recommendEnterBack {
-    from { opacity: 0; transform: translate3d(-22px, 0, 0) scale(0.995); }
-    to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-}
-@keyframes recommendLeave {
-    from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-    to { opacity: 0; transform: translate3d(-16px, 0, 0) scale(0.995); }
-}
-@keyframes recommendLeaveBack {
-    from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
-    to { opacity: 0; transform: translate3d(16px, 0, 0) scale(0.995); }
+.recommend-stack > .recommend-controls button {
+    pointer-events: auto;
 }
 .recommend-nav .icon-btn {
     width: 40px;
@@ -2182,9 +2204,9 @@ body::before {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .recommend-card.recommend-entering,
-    .recommend-card.recommend-leaving {
-        animation: none !important;
+    .recommend-stack > .recommend-card {
+        transition: none !important;
+        transform: none !important;
     }
     .playlist-card:hover,
     .layout-1 .music-item:hover {
@@ -2211,4 +2233,161 @@ body::before {
 }
 #side-menu-overlay {
     pointer-events: none !important;
+}
+
+/* --------------------------------------- picker / list alignment round */
+/* Playlist picker: whole song row is the tap target, selection state is
+   visible at a glance (badge + highlighted card + checked vocal pills),
+   and the toolbar can clear the search or show selected songs only. */
+.playlist-picker-song-row {
+    cursor: pointer;
+    border-radius: 14px;
+    padding: 6px;
+    margin: -6px;
+    text-align: left;
+}
+.playlist-picker-song-row:hover {
+    background: rgba(124, 108, 240, 0.07);
+}
+.playlist-picker-item-text {
+    text-align: left;
+}
+.playlist-picker-selected-badge {
+    flex-shrink: 0;
+    align-self: center;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--gradient-accent);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+.playlist-picker-selected-badge[hidden] {
+    display: none;
+}
+.playlist-picker-vocal-option:has(input:checked)::after {
+    content: "check";
+    font-family: "Material Icons Round";
+    font-size: 15px;
+    line-height: 1;
+}
+.playlist-picker-search-clear {
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: rgba(105, 120, 180, 0.14);
+    color: var(--text-sub);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+.playlist-picker-search-clear[hidden] {
+    display: none;
+}
+.playlist-picker-search-clear .material-icons-round {
+    font-size: 18px;
+}
+.playlist-picker-selected-only {
+    flex-shrink: 0;
+    min-height: 40px;
+    padding: 8px 14px;
+    border: 1px solid rgba(105, 120, 180, 0.4);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.75);
+    color: var(--text-sub);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.playlist-picker-selected-only.active {
+    background: var(--gradient-accent);
+    border-color: transparent;
+    color: #fff;
+}
+.playlist-picker-empty {
+    grid-column: 1 / -1;
+    padding: 36px 20px;
+    border: 1px dashed rgba(105, 120, 180, 0.45);
+    border-radius: 18px;
+    background: rgba(255, 255, 255, 0.5);
+    color: var(--text-sub);
+    font-size: 13.5px;
+    text-align: center;
+}
+
+/* Song rows/cards: one alignment rule everywhere -- jacket area and
+   text area are clearly separated, text is left-aligned (title, meta
+   and vocal line share the same left edge), and row boundaries are
+   visible instead of floating on the gradient. */
+.music-item {
+    text-align: left;
+    align-items: stretch;
+}
+.music-item .info-container {
+    align-items: stretch;
+    text-align: left;
+}
+.music-item .title,
+.music-item .meta,
+.music-item .playlist-track-vocal {
+    text-align: left;
+}
+.layout-3 .music-item,
+.layout-5 .music-item,
+.home-rail .music-item {
+    border: 1px solid rgba(105, 120, 180, 0.22);
+}
+.layout-3 .music-item .info-container,
+.layout-5 .music-item .info-container,
+.home-rail .music-item .info-container {
+    padding-top: 10px;
+    border-top: 1px solid rgba(105, 120, 180, 0.16);
+}
+.layout-1 .music-item,
+#player-music-list .music-item {
+    border: 1px solid rgba(105, 120, 180, 0.26);
+    align-items: center;
+}
+.layout-1 .music-art,
+#player-music-list .music-art {
+    flex-shrink: 0;
+}
+.layout-1 .music-item .info-container,
+#player-music-list .music-item .info-container {
+    align-self: stretch;
+    justify-content: center;
+    padding-left: 14px;
+    border-left: 1px solid rgba(105, 120, 180, 0.2);
+}
+#player-music-list .music-item .info-container {
+    padding-left: 12px;
+}
+.layout-1 .music-item .meta,
+#player-music-list .music-item .meta {
+    justify-content: flex-start;
+}
+@media (max-width: 560px) {
+    .layout-1 .music-item .info-container {
+        padding-left: 12px;
+    }
+    .playlist-picker-selected-only {
+        min-height: 38px;
+        padding: 7px 12px;
+    }
+}
+/* Inactive recommend slides sit offset by their enter transform; clip
+   them to the stack so they never widen the page. */
+.recommend-stack {
+    overflow: hidden;
+    border-radius: 24px;
+}
+.playlist-selection-summary strong {
+    flex-shrink: 0;
+    white-space: nowrap;
 }
