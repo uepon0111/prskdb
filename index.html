@@ -1879,7 +1879,7 @@
         }
 
     </style>
-    <link rel="stylesheet" href="./css/redesign.css">
+    <link rel="stylesheet" href="./css/redesign.css?v=12">
 </head>
 <body>
 
@@ -2455,10 +2455,10 @@
 
     <div id="app-toast" class="app-toast" role="status" aria-live="polite"></div>
 
-    <script src="./js/app-core.js"></script>
-    <script src="./js/playback-engine.js"></script>
-    <script src="./js/lyrics.js"></script>
-    <script src="./js/recommendations.js"></script>
+    <script src="./js/app-core.js?v=12"></script>
+    <script src="./js/playback-engine.js?v=12"></script>
+    <script src="./js/lyrics.js?v=12"></script>
+    <script src="./js/recommendations.js?v=12"></script>
     <script>
         const DB_BASE = 'https://sekai-world.github.io/sekai-master-db-diff';
         const ASSET_BASE = 'https://storage.sekai.best/sekai-jp-assets';
@@ -5138,7 +5138,13 @@
                     const btn = document.createElement('button');
                     btn.type = 'button';
                     btn.className = `entrance-card tone-${i % 6}`;
-                    btn.innerHTML = `<span class="material-icons-round">${escapeHTML(tag.icon)}</span><span class="entrance-text"><span class="entrance-label">${escapeHTML(UNIT_FULL_NAMES[tag.id] || tag.label)}</span><span class="entrance-count">収録 ${tagCounts.get(tag.id) || 0} 曲</span></span>`;
+                    // <wbr> keeps long unit names breaking at natural points
+                    // (never leaving a one/two-character orphan line).
+                    const unitLabel = escapeHTML(UNIT_FULL_NAMES[tag.id] || tag.label)
+                        .replace('バーチャル', 'バーチャル<wbr>')
+                        .replace('×', '×<wbr>')
+                        .replace('、', '、<wbr>');
+                    btn.innerHTML = `<span class="material-icons-round">${escapeHTML(tag.icon)}</span><span class="entrance-text"><span class="entrance-label">${unitLabel}</span><span class="entrance-count">収録 ${tagCounts.get(tag.id) || 0} 曲</span></span>`;
                     btn.addEventListener('click', () => openLibraryWithFilter(state => {
                         state.activeTag = new Set([tag.id]);
                     }));
@@ -7271,7 +7277,8 @@
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', async () => {
                 try {
-                    const registration = await navigator.serviceWorker.register('./sw.js', { scope: './' });
+                    const registration = await navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' });
+                    registration.update().catch(() => {});
                     const notifyUpdate = () => {
                         if (navigator.serviceWorker.controller) {
                             showToast('新しいバージョンがあります。', '再読み込み', () => window.location.reload());
