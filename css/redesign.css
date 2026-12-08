@@ -1610,3 +1610,26 @@ body::before {
 .home-hero h1 {
     font-size: clamp(20px, 5.4vw, 40px);
 }
+
+/* Entrance labels break only at natural points (<wbr> / spaces), never
+   mid-word leaving an orphan; the song count never splits. */
+.entrance-label {
+    word-break: keep-all;
+    overflow-wrap: break-word;
+}
+.entrance-count {
+    white-space: nowrap;
+}
+/* Playlist cards keep their natural height instead of stretching to a
+   taller sibling, which left a large blank area inside the card. */
+.playlist-card-grid {
+    align-items: start;
+}
+.playlist-card {
+    align-self: start;
+}
+@media (max-width: 560px) {
+    .entrance-card { padding: 13px 12px; gap: 9px; }
+    .entrance-card .material-icons-round { font-size: 21px; }
+    .entrance-label { font-size: 13px; }
+}

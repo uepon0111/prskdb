@@ -1,13 +1,17 @@
 const CACHE_PREFIX = 'sekai-music-db-pwa-';
-const CACHE_NAME = `${CACHE_PREFIX}v11`;
+// Bump this version together with the ?v= asset URLs in index.html.
+// Versioned asset URLs plus the network-first shell fetch below keep
+// index.html and its CSS/JS from different releases from being mixed
+// (which rendered the new markup with the previous release's CSS).
+const CACHE_NAME = `${CACHE_PREFIX}v12`;
 const APP_SHELL = [
   './',
   './index.html',
-  './css/redesign.css',
-  './js/app-core.js',
-  './js/recommendations.js',
-  './js/playback-engine.js',
-  './js/lyrics.js',
+  './css/redesign.css?v=12',
+  './js/app-core.js?v=12',
+  './js/recommendations.js?v=12',
+  './js/playback-engine.js?v=12',
+  './js/lyrics.js?v=12',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -19,11 +23,11 @@ const APP_SHELL = [
 const REQUIRED_SHELL = new Set([
   './',
   './index.html',
-  './css/redesign.css',
-  './js/app-core.js',
-  './js/recommendations.js',
-  './js/playback-engine.js',
-  './js/lyrics.js',
+  './css/redesign.css?v=12',
+  './js/app-core.js?v=12',
+  './js/recommendations.js?v=12',
+  './js/playback-engine.js?v=12',
+  './js/lyrics.js?v=12',
   './manifest.json'
 ]);
 const NAVIGATION_TIMEOUT_MS = 3500;
@@ -39,8 +43,17 @@ const SHELL_CACHE_KEYS = new Map(
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
+    // cache:'reload' bypasses the HTTP cache: cache.add() could otherwise
+    // store the previous release's CSS/JS (GitHub Pages serves them with a
+    // max-age) into the new cache, mixing releases on the next load.
     const results = await Promise.allSettled(
-      APP_SHELL.map((url) => cache.add(url))
+      APP_SHELL.map(async (url) => {
+        const response = await fetch(url, { cache: 'reload' });
+        if (!response || !response.ok) {
+          throw new Error(`Failed to fetch ${url}: ${response && response.status}`);
+        }
+        await cache.put(url, response);
+      })
     );
     const failedRequired = APP_SHELL.filter(
       (url, i) => REQUIRED_SHELL.has(url) && results[i].status === 'rejected'
@@ -64,7 +77,7 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-async function fetchWithTimeout(request, timeoutMs) {
+async function fetchWithTimeout(request, timeoutMs, options) {
   if (typeof AbortController === 'undefined') return fetch(request);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -111,28 +124,30 @@ self.addEventListener('fetch', (event) => {
 
   // Only the known same-origin app shell is cached. Other same-origin URLs
   // go straight to the network so the cache cannot grow without bound.
+  // Match the exact URL including its ?v= version: stripping the query
+  // would serve the previous release's file for a versioned request.
   const normalizedUrl = new URL(url.href);
-  normalizedUrl.search = '';
   normalizedUrl.hash = '';
   const cacheKey = SHELL_CACHE_KEYS.get(normalizedUrl.href);
   if (!cacheKey) return;
 
-  // Stale-while-revalidate for the static shell.
+  // Network-first for the static shell (falling back to the cache when
+  // offline or slow): navigation is already network-first, so serving a
+  // stale CSS/JS here would mix the new index.html with old assets.
+  // cache:'no-cache' revalidates instead of trusting the HTTP cache.
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
-    const cached = await cache.match(cacheKey);
-    const networkUpdate = (async () => {
-      const response = await fetch(request);
+    try {
+      const response = await fetchWithTimeout(request, NAVIGATION_TIMEOUT_MS, { cache: 'no-cache' });
       if (response && response.ok) {
         await cache.put(cacheKey, response.clone());
+        return response;
       }
-      return response;
-    })();
-
-    if (cached) {
-      event.waitUntil(networkUpdate.catch(() => {}));
-      return cached;
+      throw new Error(`Shell fetch failed: ${response && response.status}`);
+    } catch (e) {
+      const cached = await cache.match(cacheKey);
+      if (cached) return cached;
+      throw e;
     }
-    return networkUpdate;
   })());
 });

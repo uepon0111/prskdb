@@ -1019,3 +1019,20 @@ test('smoke: listening is aggregated locally and can be reset', async () => {
     app.byId('reset-listen-stats').click();
     assert.equal(app.storage.has('sekaiMusicListenStats_v1'), false);
 });
+
+test('smoke: shell cache version matches versioned asset URLs', () => {
+    // A new index.html rendered with the previous release's CSS caused
+    // broken home cards; keep the SW cache version, the ?v= asset URLs in
+    // index.html and the SW app shell in lockstep, and keep the SW fetch
+    // paths that bypass/revalidate the HTTP cache.
+    const swJs = fs.readFileSync(path.join(repoDir, 'sw.js'), 'utf8');
+    const version = swJs.match(/CACHE_PREFIX\}v(\d+)/)[1];
+    for (const asset of ['css/redesign.css', 'js/app-core.js', 'js/playback-engine.js', 'js/lyrics.js', 'js/recommendations.js']) {
+        assert.ok(indexHtml.includes(`./${asset}?v=${version}`), `index.html should load ${asset}?v=${version}`);
+        assert.ok(swJs.includes(`'./${asset}?v=${version}'`), `sw.js shell should list ${asset}?v=${version}`);
+    }
+    assert.ok(swJs.includes("cache: 'reload'"), 'SW install must bypass the HTTP cache');
+    assert.ok(swJs.includes("cache: 'no-cache'"), 'SW shell fetch must revalidate');
+    assert.ok(!swJs.includes("normalizedUrl.search = ''"), 'SW must not strip the asset version');
+    assert.ok(indexHtml.includes("updateViaCache: 'none'"), 'sw.js must not come from the HTTP cache');
+});
