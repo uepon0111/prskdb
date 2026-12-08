@@ -1218,3 +1218,395 @@ input[type="range"] {
     flex-shrink: 0;
     white-space: nowrap;
 }
+
+/* --------------------------------------- mock alignment (jacket glow) */
+/* Stronger pastel mesh so the colour movement reads at a glance. */
+body::before {
+    background:
+        radial-gradient(48% 40% at 10% 6%, rgba(45, 212, 191, 0.62), transparent 70%),
+        radial-gradient(46% 42% at 90% 2%, rgba(167, 139, 250, 0.60), transparent 70%),
+        radial-gradient(44% 44% at 98% 80%, rgba(244, 114, 182, 0.58), transparent 70%),
+        radial-gradient(42% 38% at 2% 94%, rgba(253, 224, 71, 0.55), transparent 70%),
+        radial-gradient(54% 46% at 52% 50%, rgba(96, 165, 250, 0.48), transparent 72%),
+        linear-gradient(140deg, #dcfaff 0%, #e6ebff 30%, #ffe4f3 56%, #fff3d6 80%, #dcffec 100%);
+    background-size: 160% 160%;
+}
+
+/* Jacket gloss/vignette, as on the mock's large jackets. */
+.music-art {
+    position: relative;
+    display: block;
+    width: 100%;
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: 0 10px 24px rgba(20, 28, 38, 0.16);
+    flex-shrink: 0;
+}
+.music-art img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    aspect-ratio: 1;
+    object-fit: cover;
+    border-radius: 0;
+}
+.music-art::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background:
+        radial-gradient(90% 70% at 88% 0%, rgba(255, 255, 255, 0.35), transparent 55%),
+        radial-gradient(90% 80% at 0% 100%, rgba(0, 0, 0, 0.22), transparent 55%);
+    pointer-events: none;
+}
+.layout-1 .music-art {
+    width: 72px;
+    height: 72px;
+    margin-right: 16px;
+    border-radius: 14px;
+}
+.layout-1 .music-art img {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+}
+@media (max-width: 560px) {
+    .layout-1 .music-art { width: 56px; height: 56px; margin-right: 12px; }
+}
+.music-item {
+    border-radius: 22px;
+    padding: 12px 12px 14px;
+}
+.music-item:hover {
+    box-shadow: 0 16px 36px rgba(90, 110, 190, 0.22);
+}
+
+/* Blurred jacket backdrop + dark overlay (recommend / continue / player). */
+.jacket-bg {
+    position: absolute;
+    inset: -40px;
+    width: calc(100% + 80px);
+    height: calc(100% + 80px);
+    object-fit: cover;
+    filter: blur(50px) saturate(1.35);
+    opacity: 0.9;
+    pointer-events: none;
+}
+.recommend-card,
+.continue-card {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+}
+.recommend-card::after,
+.continue-card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    background: linear-gradient(100deg, rgba(10, 16, 18, 0.58), rgba(10, 16, 18, 0.18) 62%, rgba(10, 16, 18, 0.34));
+    pointer-events: none;
+}
+.recommend-slide,
+.recommend-controls,
+.continue-card > *:not(.jacket-bg) {
+    position: relative;
+    z-index: 1;
+}
+.recommend-slide img.jacket-bg,
+.continue-card img.jacket-bg {
+    width: calc(100% + 80px);
+    max-width: none;
+    aspect-ratio: auto;
+    border-radius: 0;
+    box-shadow: none;
+    margin: 0;
+}
+.recommend-art {
+    width: min(168px, 34vw);
+    border-radius: 20px;
+    box-shadow: 0 24px 48px rgba(0, 0, 0, 0.38);
+}
+.recommend-title {
+    color: #fff;
+    text-shadow: 0 2px 14px rgba(0, 0, 0, 0.45);
+}
+.recommend-meta {
+    color: rgba(255, 255, 255, 0.9);
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
+}
+.recommend-dot::before {
+    background: rgba(255, 255, 255, 0.55);
+}
+.continue-art {
+    width: 76px;
+    height: 76px;
+    border-radius: 16px;
+}
+.continue-label { color: #a5f3fc; }
+.continue-title {
+    color: #fff;
+    text-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+}
+.continue-vocal { color: rgba(255, 255, 255, 0.88); }
+@media (max-width: 560px) {
+    .recommend-art { width: 100%; max-width: 300px; margin: 0 auto; }
+}
+
+/* Home hero: vivid pastel gradient panel. */
+.home-hero {
+    position: relative;
+    overflow: hidden;
+    padding: 26px 24px;
+    border-radius: 28px;
+    border: 1px solid rgba(255, 255, 255, 0.8);
+    box-shadow: var(--shadow-md);
+    background:
+        radial-gradient(60% 90% at 0% 0%, rgba(45, 212, 191, 0.55), transparent 65%),
+        radial-gradient(55% 90% at 100% 0%, rgba(167, 139, 250, 0.55), transparent 65%),
+        radial-gradient(60% 100% at 85% 110%, rgba(244, 114, 182, 0.5), transparent 65%),
+        linear-gradient(125deg, rgba(207, 250, 254, 0.9), rgba(237, 233, 255, 0.9) 48%, rgba(252, 231, 243, 0.9));
+}
+.home-hero h1 {
+    background: linear-gradient(100deg, #0b6e82, #5b4bd6 58%, #c2417f);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+.home-hero p { color: #3d4c66; }
+
+/* Character entrances wrap instead of scrolling sideways. */
+.char-rail {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 10px;
+    overflow: visible;
+    padding: 4px 2px 6px;
+}
+.char-entrance { width: 76px; }
+
+/* Entrance cards with label + song count. */
+.entrance-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+.entrance-label {
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+}
+.entrance-count {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-sub);
+    white-space: nowrap;
+}
+.entrance-card {
+    border-radius: 20px;
+    padding: 16px;
+    box-shadow: var(--shadow-md);
+}
+
+/* Playlist cards: mosaic thumbnail, chevron, mock-like spacing. */
+.playlist-card {
+    border-radius: 24px;
+    padding: 18px;
+    gap: 14px;
+}
+.playlist-card-main {
+    align-items: center;
+    gap: 14px;
+}
+.playlist-card-mosaic {
+    width: 64px;
+    height: 64px;
+    border-radius: 16px;
+    box-shadow: 0 10px 24px rgba(20, 28, 38, 0.18);
+}
+.home-playlist-mosaic {
+    box-shadow: 0 10px 24px rgba(20, 28, 38, 0.18);
+}
+.playlist-card-chevron {
+    margin-left: auto;
+    color: var(--text-sub);
+    flex-shrink: 0;
+}
+.playlist-card-title { font-size: 17px; font-weight: 800; }
+.playlist-empty,
+.home-empty {
+    border-radius: 24px;
+    border: 1px dashed rgba(105, 120, 180, 0.45);
+    background: var(--glass-bg);
+}
+.playlist-picker-item {
+    border-radius: 18px;
+}
+.playlist-picker-item img {
+    border-radius: 12px;
+    box-shadow: 0 6px 16px rgba(20, 28, 38, 0.16);
+}
+
+/* Player: blurred jacket hero with dark overlay, floating jacket. */
+.player-main {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    border-radius: 28px;
+    padding: 28px 24px;
+    background: linear-gradient(140deg, rgba(165, 243, 252, 0.9), rgba(221, 214, 254, 0.9) 52%, rgba(251, 207, 232, 0.9));
+    color: #fff;
+}
+.player-jacket-bg {
+    position: absolute;
+    inset: -40px;
+    width: calc(100% + 80px);
+    height: calc(100% + 80px);
+    object-fit: cover;
+    filter: blur(50px) saturate(1.3);
+    opacity: 0.85;
+    z-index: 0;
+    pointer-events: none;
+}
+.player-main::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    background: linear-gradient(180deg, rgba(8, 20, 22, 0.18), rgba(8, 20, 22, 0.55));
+    pointer-events: none;
+}
+.player-main > *:not(.player-jacket-bg) {
+    position: relative;
+    z-index: 1;
+}
+.player-main #p-jacket {
+    border-radius: 22px;
+    box-shadow: 0 30px 60px rgba(0, 0, 0, 0.45);
+}
+.player-main h2 {
+    color: #fff;
+    text-shadow: 0 2px 14px rgba(0, 0, 0, 0.5);
+}
+.player-main #p-credits {
+    color: rgba(255, 255, 255, 0.88) !important;
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
+}
+.player-main .p-vocal-info-display {
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.45);
+    color: #fff;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+}
+.player-main .progress-container {
+    color: #fff;
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
+}
+.player-main .player-buttons-row button {
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    color: #fff;
+    border-radius: 50%;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+}
+.player-main .player-buttons-row button .material-icons-round {
+    color: #fff;
+}
+.player-main .player-buttons-row button.active,
+.player-main .player-buttons-row button.active .material-icons-round {
+    color: #a5f3fc !important;
+}
+.player-main #p-play-pause-btn {
+    background: var(--gradient-accent) !important;
+    border: none;
+}
+
+/* Detail jacket: pastel glow + gloss. */
+.detail-jacket-container {
+    position: relative;
+    padding: 18px 12px;
+    border-radius: 24px;
+    background:
+        radial-gradient(60% 80% at 15% 0%, rgba(45, 212, 191, 0.4), transparent 65%),
+        radial-gradient(60% 80% at 90% 10%, rgba(244, 114, 182, 0.38), transparent 65%),
+        radial-gradient(70% 90% at 50% 110%, rgba(167, 139, 250, 0.4), transparent 65%),
+        rgba(255, 255, 255, 0.45);
+}
+.detail-jacket-container .detail-jacket {
+    border-radius: 22px;
+    box-shadow: 0 24px 48px rgba(20, 28, 38, 0.28);
+}
+.detail-jacket-container::after {
+    content: "";
+    position: absolute;
+    top: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(240px, calc(100% - 24px));
+    aspect-ratio: 1;
+    border-radius: 22px;
+    background:
+        radial-gradient(90% 70% at 88% 0%, rgba(255, 255, 255, 0.35), transparent 55%),
+        radial-gradient(90% 80% at 0% 100%, rgba(0, 0, 0, 0.22), transparent 55%);
+    pointer-events: none;
+}
+
+/* Mini player / tab bar / library toolbar glass polish. */
+.mini-player {
+    border-radius: 22px;
+    background: linear-gradient(120deg, rgba(255, 255, 255, 0.88), rgba(237, 233, 255, 0.82) 55%, rgba(252, 231, 243, 0.85));
+}
+.mini-jacket {
+    border-radius: 12px;
+    box-shadow: 0 8px 20px rgba(20, 28, 38, 0.22);
+}
+.library-search-row .search-bar {
+    box-shadow: var(--shadow-md);
+}
+.home-rail {
+    scrollbar-width: none;
+}
+.home-rail::-webkit-scrollbar {
+    display: none;
+}
+
+/* Fixes from visual verification of the mock alignment. */
+.music-art {
+    aspect-ratio: 1;
+    background: linear-gradient(135deg, #a5f3fc, #ddd6fe 55%, #fbcfe8);
+}
+.music-art img {
+    position: absolute;
+    inset: 0;
+}
+.home-hero h1 {
+    font-size: clamp(22px, 5.8vw, 40px);
+}
+.entrance-grid {
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+}
+.entrance-label { font-size: 14px; }
+@media (max-width: 760px) {
+    .entrance-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 360px) {
+    .entrance-grid { grid-template-columns: 1fr; }
+}
+.player-main .player-controls {
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    border-radius: 20px;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+}
+
+.recommend-slide > *:not(.jacket-bg) {
+    position: relative;
+    z-index: 1;
+}
+.home-hero h1 {
+    font-size: clamp(20px, 5.4vw, 40px);
+}

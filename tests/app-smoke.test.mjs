@@ -436,6 +436,7 @@ async function bootApp({ storageSeed = {}, fixtures = makeFixtures(), fetchOverr
     }
 
     const windowListeners = {};
+    const scrollToCalls = [];
     const sandbox = {
         console,
         // Unref app timers (watchdog, speech schedule) so they cannot keep
@@ -473,7 +474,7 @@ async function bootApp({ storageSeed = {}, fixtures = makeFixtures(), fetchOverr
         location: { href: 'https://example.test/prskdb/', reload() {} },
         isSecureContext: true,
         innerHeight: 800,
-        scrollTo() {},
+        scrollTo(options) { scrollToCalls.push(options); },
         addEventListener: (type, handler) => { (windowListeners[type] ||= []).push(handler); }
     };
     sandbox.window = sandbox;
@@ -494,6 +495,7 @@ async function bootApp({ storageSeed = {}, fixtures = makeFixtures(), fetchOverr
 
     return {
         sandbox, document, storage, spoken, observers, tick, speechSynthesis,
+        scrollToCalls,
         byId: (id) => document.getElementById(id),
         dispatchDocument: (type, event = {}) => {
             (documentListeners[type] || []).forEach(handler => handler({
@@ -964,6 +966,33 @@ test('smoke: home is the initial view with recommendations and entrances', async
     assert.equal(app.byId('home-view-container').style.display, 'none');
     assert.ok(app.byId('active-filter-chips').querySelectorAll('.active-filter-chip').length >= 1);
     assert.match(app.byId('library-count').textContent, /曲$/);
+});
+
+test('smoke: every view switch starts at the top of the page', async () => {
+    const app = await bootApp();
+    const expectScrollTop = (label) => {
+        const last = app.scrollToCalls.at(-1);
+        assert.ok(last && last.top === 0, `${label} should scroll to top, got ${JSON.stringify(last)}`);
+    };
+    // Library and player used to inherit the previous view's scroll
+    // position, hiding their heading/search above the viewport.
+    app.byId('menu-view-list').click();
+    expectScrollTop('library');
+    app.byId('menu-view-player').click();
+    expectScrollTop('playlists');
+    // Playlist selection -> active player and back also start at the top.
+    app.byId('playlist-card-grid').querySelectorAll('.primary-btn')[0].click();
+    expectScrollTop('active playlist');
+    app.byId('playlist-back-btn').click();
+    expectScrollTop('playlist selection');
+    app.byId('menu-view-settings').click();
+    expectScrollTop('settings');
+    app.byId('open-speech-details').click();
+    expectScrollTop('speech settings');
+    app.byId('speech-settings-back').click();
+    expectScrollTop('settings (back)');
+    app.byId('menu-view-home').click();
+    expectScrollTop('home');
 });
 
 test('smoke: listening is aggregated locally and can be reset', async () => {
