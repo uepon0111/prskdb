@@ -1217,6 +1217,113 @@
         }
         .link-btn:hover { text-decoration: underline; }
 
+        /* Lyrics (Uni): additive panel/section, existing layout untouched
+           while closed. Colours come from the shared CSS variables; singer
+           colours are applied per segment by script. */
+        .lyrics-panel {
+            background: var(--primary-bg);
+            border-radius: var(--radius-md);
+            box-shadow: var(--shadow-md);
+            padding: 16px 20px;
+            margin-top: 16px;
+            width: 100%;
+            min-width: 0;
+        }
+        .lyrics-section { width: 100%; min-width: 0; }
+        .lyrics-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 8px;
+        }
+        .lyrics-header h3 { font-size: 16px; margin: 0; color: var(--text-main); }
+        .lyrics-follow-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            min-height: 32px;
+            padding: 4px 10px;
+            border: 1px solid var(--border-color);
+            background: var(--secondary-bg);
+            color: var(--text-main);
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: 700;
+        }
+        .lyrics-follow-btn .material-icons-round { font-size: 16px; }
+        .lyrics-follow-btn[hidden] { display: none; }
+        .lyrics-legend {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px 12px;
+            margin-bottom: 8px;
+            font-size: 12px;
+            color: var(--text-sub);
+        }
+        .lyrics-legend:empty { display: none; }
+        .lyrics-legend-item { display: inline-flex; align-items: center; gap: 5px; }
+        .lyrics-legend-icon {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 1.5px solid var(--primary-bg);
+            background: var(--secondary-bg);
+            flex-shrink: 0;
+        }
+        .lyrics-legend-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+        .lyrics-scroll {
+            position: relative;
+            max-height: 320px;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            padding: 4px 2px;
+            scroll-behavior: smooth;
+        }
+        .lyrics-section .lyrics-scroll { max-height: 300px; }
+        .lyrics-status {
+            color: var(--text-sub);
+            font-size: 14px;
+            text-align: center;
+            padding: 16px 8px;
+        }
+        .lyrics-status .secondary-btn { margin-top: 10px; }
+        .lyrics-line {
+            padding: 6px 10px;
+            border-radius: var(--radius-sm);
+            font-size: 15px;
+            line-height: 1.9;
+            color: var(--text-sub);
+            white-space: pre-wrap;
+            word-break: break-word;
+            transition: background 0.2s, color 0.2s;
+        }
+        .lyrics-line.seekable { cursor: pointer; }
+        @media (hover: hover) {
+            .lyrics-line.seekable:hover { background: var(--secondary-bg); }
+        }
+        .lyrics-line.active {
+            background: rgba(0, 188, 212, 0.10);
+            color: var(--text-main);
+            font-weight: 700;
+        }
+        .lyrics-line rt {
+            font-size: 10px;
+            font-weight: 400;
+            color: var(--text-sub);
+            user-select: none;
+        }
+        .lyrics-piece { transition: opacity 0.15s; }
+        .lyrics-line.active .lyrics-piece { opacity: 0.55; }
+        .lyrics-line.active .lyrics-piece.sung { opacity: 1; }
+
         .diff-table {
             width: 100%;
             border-collapse: collapse;
@@ -2022,10 +2129,12 @@
                                 <div class="player-buttons-row">
                                     <button class="mode-btn" id="p-btn-shuffle" title="シャッフル (オフ)" aria-label="シャッフル" aria-pressed="false"><span class="material-icons-round">shuffle</span></button>
                                     <button class="mode-btn" id="p-btn-repeat" title="リピート (オフ)" aria-label="リピート" aria-pressed="false"><span class="material-icons-round" id="p-repeat-icon">repeat</span></button>
+                                    <button class="mode-btn" id="p-btn-lyrics" title="歌詞 (オフ)" aria-label="歌詞" aria-pressed="false"><span class="material-icons-round">lyrics</span></button>
                                 </div>
                             </div>
                         </div>
                     </div>
+                    <div id="p-lyrics-panel" class="lyrics-panel" hidden></div>
                 </div>
 
                 <div class="player-playlist">
@@ -2271,6 +2380,7 @@
 
     <script src="./js/app-core.js"></script>
     <script src="./js/playback-engine.js"></script>
+    <script src="./js/lyrics.js"></script>
     <script>
         const DB_BASE = 'https://sekai-world.github.io/sekai-master-db-diff';
         const ASSET_BASE = 'https://storage.sekai.best/sekai-jp-assets';
@@ -4848,6 +4958,9 @@
             const btnRepeat = document.getElementById('p-btn-repeat');
             btnRepeat.addEventListener('click', toggleRepeat);
 
+            const btnLyrics = document.getElementById('p-btn-lyrics');
+            if (btnLyrics) btnLyrics.addEventListener('click', toggleLyricsPanel);
+
             document.getElementById('playlist-create-btn').addEventListener('click', () => openPlaylistPicker('create'));
             document.getElementById('playlist-import-btn').addEventListener('click', () => openPlaylistShareModal('import'));
             document.getElementById('playlist-back-btn').addEventListener('click', showPlaylistSelectionView);
@@ -5124,9 +5237,475 @@
                     activeButton = btn;
                     syncPlaybackUI();
                     updatePositionUI(true);
+                    refreshModalLyrics();
                 };
                 container.appendChild(btn);
             });
+        }
+
+        /* ------------------------------------------------------ lyrics */
+        // Uni lyrics (js/lyrics.js): Japanese text with ruby, singer colour
+        // coding (歌詞割) and per-character timing. Fetching and rendering
+        // are fully detached from playback and speech: nothing here awaits
+        // on, blocks, or mutates the engine, and failures only change the
+        // lyrics panel/section itself. External strings are only ever
+        // inserted via textContent / DOM nodes, never innerHTML.
+        const lyricsClient = (window.Lyrics && typeof window.Lyrics.createLyricsClient === 'function')
+            ? window.Lyrics.createLyricsClient({ fetchImpl: (url, init) => fetch(url, init) })
+            : null;
+        // Deterministic singer palette, used when neither the payload nor
+        // the character data carries a colour. Readable on the light theme.
+        const LYRICS_SINGER_PALETTE = [
+            '#e91e63', '#3f51b5', '#009688', '#ff5722', '#9c27b0', '#2196f3',
+            '#4caf50', '#ff9800', '#795548', '#607d8b', '#c2185b', '#00796b'
+        ];
+        let lyricsPanelOpen = false;
+        let playerLyricsView = null;
+        let modalLyricsView = null;
+        let lyricsFramePending = false;
+
+        function lyricsVocalIdentity(vocal) {
+            if (!vocal) return {};
+            return {
+                vocalId: vocal.id != null ? Number(vocal.id) : null,
+                assetbundle: vocal.assetbundleName || null
+            };
+        }
+
+        function lyricsPerformerCharacterId(performer) {
+            if (!performer) return null;
+            if (Number.isInteger(performer.characterId)) return performer.characterId;
+            // "歌唱者-01" numbers are game character ids; guest singers
+            // ("外部歌唱者-…") have no in-game icon and get none, matching
+            // the existing vocal display.
+            const match = /^歌唱者-0*(\d{1,2})$/.exec(performer.performerId || '');
+            if (!match) return null;
+            const id = Number(match[1]);
+            return id >= 1 && id <= 26 ? id : null;
+        }
+
+        function lyricsPerformerColor(performer, performerId) {
+            if (performer && performer.color) return performer.color;
+            const characterId = lyricsPerformerCharacterId(performer);
+            const character = characterId != null ? gameCharMap.get(characterId) : null;
+            if (character && typeof character.color === 'string' &&
+                    /^#[0-9a-f]{3,8}$/i.test(character.color.trim())) {
+                return character.color.trim();
+            }
+            const key = String(performerId || '');
+            let hash = 0;
+            for (let i = 0; i < key.length; i++) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
+            return LYRICS_SINGER_PALETTE[hash % LYRICS_SINGER_PALETTE.length];
+        }
+
+        // One lyrics view (player panel or modal section) with its own load
+        // state. `isCurrent` reports whether the shown song/vocal is the one
+        // actually playing, which gates highlight, follow-scroll and seek.
+        function createLyricsView(kind, root, isCurrent) {
+            const header = document.createElement('div');
+            header.className = 'lyrics-header';
+            const title = document.createElement('h3');
+            title.textContent = '歌詞';
+            const followBtn = document.createElement('button');
+            followBtn.type = 'button';
+            followBtn.className = 'lyrics-follow-btn';
+            followBtn.hidden = true;
+            const followIcon = document.createElement('span');
+            followIcon.className = 'material-icons-round';
+            followIcon.textContent = 'my_location';
+            const followLabel = document.createElement('span');
+            followLabel.textContent = '現在行へ';
+            followBtn.append(followIcon, followLabel);
+            header.append(title, followBtn);
+
+            const legendEl = document.createElement('div');
+            legendEl.className = 'lyrics-legend';
+            const scrollEl = document.createElement('div');
+            scrollEl.className = 'lyrics-scroll';
+            const statusEl = document.createElement('div');
+            statusEl.className = 'lyrics-status';
+            const linesEl = document.createElement('div');
+            linesEl.className = 'lyrics-lines';
+            scrollEl.append(statusEl, linesEl);
+            root.append(header, legendEl, scrollEl);
+
+            const view = {
+                kind, root, legendEl, scrollEl, statusEl, linesEl, followBtn,
+                isCurrent, model: null, lineEls: [], piecesByLine: [],
+                activeIndex: -1, follow: true, requestToken: 0,
+                loadKey: null, programmaticScrollUntil: 0
+            };
+            followBtn.addEventListener('click', () => {
+                view.follow = true;
+                updateLyricsFollowButton(view);
+                if (view.activeIndex >= 0) scrollLyricsToLine(view, view.activeIndex);
+            });
+            // Manual scrolling pauses follow; programmatic smooth scrolling
+            // is recognised by its time window so it never cancels itself.
+            const manualScroll = () => {
+                if (view.follow) {
+                    view.follow = false;
+                    updateLyricsFollowButton(view);
+                }
+            };
+            scrollEl.addEventListener('wheel', manualScroll, { passive: true });
+            scrollEl.addEventListener('touchmove', manualScroll, { passive: true });
+            scrollEl.addEventListener('scroll', () => {
+                if (Date.now() < view.programmaticScrollUntil) return;
+                manualScroll();
+            }, { passive: true });
+            return view;
+        }
+
+        function updateLyricsFollowButton(view) {
+            view.followBtn.hidden = view.follow || !view.model;
+        }
+
+        function setLyricsStatus(view, message, retry) {
+            view.statusEl.textContent = '';
+            if (!message) {
+                view.statusEl.style.display = 'none';
+                return;
+            }
+            view.statusEl.style.display = '';
+            const text = document.createElement('div');
+            text.textContent = message;
+            view.statusEl.appendChild(text);
+            if (retry) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'secondary-btn';
+                btn.textContent = '再試行';
+                btn.addEventListener('click', retry);
+                view.statusEl.appendChild(btn);
+            }
+        }
+
+        function clearLyricsView(view) {
+            view.model = null;
+            view.lineEls = [];
+            view.piecesByLine = [];
+            view.activeIndex = -1;
+            view.seekableState = null;
+            view.legendEl.textContent = '';
+            view.linesEl.textContent = '';
+            updateLyricsFollowButton(view);
+        }
+
+        function renderLyricsLegend(view, model) {
+            view.legendEl.textContent = '';
+            if (!model.singersKnown) return;
+            model.performers.forEach((performer) => {
+                const item = document.createElement('span');
+                item.className = 'lyrics-legend-item';
+                const characterId = lyricsPerformerCharacterId(performer);
+                if (characterId != null && gameCharMap.has(characterId)) {
+                    // Same icon (and failure handling) as the vocal display.
+                    const icon = createCharacterIcon(characterId, performer.name, true);
+                    icon.className = 'lyrics-legend-icon';
+                    item.appendChild(icon);
+                }
+                const dot = document.createElement('span');
+                dot.className = 'lyrics-legend-dot';
+                dot.style.background = lyricsPerformerColor(performer, performer.performerId);
+                const name = document.createElement('span');
+                name.textContent = performer.name;
+                item.append(dot, name);
+                view.legendEl.appendChild(item);
+            });
+        }
+
+        // Cut a line into pieces at singer-segment, character-timing and
+        // ruby boundaries so each piece can be coloured, timed and read
+        // independently. Pieces under one reading share a <ruby> element.
+        function buildLyricsLine(view, line, colorByPerformerId) {
+            const el = document.createElement('div');
+            el.className = 'lyrics-line';
+            const text = line.text;
+            const bounds = new Set([0, text.length]);
+            const segmentSpans = [];
+            let offset = 0;
+            (line.segments || []).forEach((segment) => {
+                segmentSpans.push({
+                    from: offset, to: offset + segment.text.length,
+                    performerIds: segment.performerIds || []
+                });
+                offset += segment.text.length;
+                bounds.add(offset);
+            });
+            (line.words || []).forEach((word) => { bounds.add(word.from); bounds.add(word.to); });
+            (line.ruby || []).forEach((ruby) => { bounds.add(ruby.from); bounds.add(ruby.to); });
+            const sorted = [...bounds]
+                .filter((n) => n >= 0 && n <= text.length)
+                .sort((a, b) => a - b);
+
+            const pieces = [];
+            let rubyEl = null;
+            let rubyIndex = -1;
+            for (let i = 0; i + 1 < sorted.length; i++) {
+                const from = sorted[i];
+                const to = sorted[i + 1];
+                if (to <= from) continue;
+                const span = document.createElement('span');
+                span.className = 'lyrics-piece';
+                span.textContent = text.slice(from, to);
+                const segment = segmentSpans.find((s) => from >= s.from && from < s.to);
+                const performerIds = segment ? segment.performerIds : (line.performerIds || []);
+                if (performerIds.length) {
+                    span.style.color = colorByPerformerId.get(performerIds[0]) ||
+                        lyricsPerformerColor(null, performerIds[0]);
+                    span.title = performerIds
+                        .map((id) => view.performerNames?.get(id) || '')
+                        .filter(Boolean).join(', ');
+                }
+                const word = (line.words || []).find((w) => from >= w.from && to <= w.to);
+                if (word) {
+                    const spanLength = Math.max(1, word.to - word.from);
+                    pieces.push({
+                        el: span,
+                        start: word.start + (word.end - word.start) * (from - word.from) / spanLength,
+                        end: word.start + (word.end - word.start) * (to - word.from) / spanLength
+                    });
+                }
+                const readingIndex = (line.ruby || [])
+                    .findIndex((r) => from >= r.from && to <= r.to);
+                if (readingIndex >= 0 && readingIndex === rubyIndex && rubyEl) {
+                    rubyEl.insertBefore(span, rubyEl.lastChild);
+                } else if (readingIndex >= 0) {
+                    rubyIndex = readingIndex;
+                    rubyEl = document.createElement('ruby');
+                    const rt = document.createElement('rt');
+                    rt.textContent = line.ruby[readingIndex].reading;
+                    rubyEl.append(span, rt);
+                    el.appendChild(rubyEl);
+                } else {
+                    rubyIndex = -1;
+                    rubyEl = null;
+                    el.appendChild(span);
+                }
+            }
+            el.addEventListener('click', () => {
+                if (view.isCurrent() && playbackEngine &&
+                        typeof playbackEngine.seekTo === 'function') {
+                    view.follow = true;
+                    updateLyricsFollowButton(view);
+                    playbackEngine.seekTo(line.start);
+                }
+            });
+            return { el, pieces };
+        }
+
+        function renderLyricsModel(view, model) {
+            clearLyricsView(view);
+            view.model = model;
+            view.performerNames = new Map(
+                model.performers.map((p) => [p.performerId, p.name]));
+            const colorByPerformerId = new Map(model.performers.map((p) => [
+                p.performerId, lyricsPerformerColor(p, p.performerId)
+            ]));
+            model.lines.forEach((line) => {
+                const built = buildLyricsLine(view, line, colorByPerformerId);
+                view.lineEls.push(built.el);
+                view.piecesByLine.push(built.pieces);
+                view.linesEl.appendChild(built.el);
+            });
+            renderLyricsLegend(view, model);
+            setLyricsStatus(view, model.lines.length ? null : 'この曲の歌詞はありません。');
+            view.follow = true;
+            updateLyricsFollowButton(view);
+            if (view.scrollEl) view.scrollEl.scrollTop = 0;
+        }
+
+        // Load (or reuse) lyrics for one music/vocal into a view. Stale
+        // responses for a previous selection are discarded by token.
+        function loadLyricsInto(view, music, vocal, force = false) {
+            if (!view) return;
+            if (!music) {
+                view.requestToken++;
+                view.loadKey = null;
+                clearLyricsView(view);
+                setLyricsStatus(view, '曲を選択すると歌詞を表示します。');
+                return;
+            }
+            const key = `${music.id}|${vocal?.id ?? ''}|${vocal?.assetbundleName || ''}`;
+            if (!force && view.loadKey === key) {
+                syncLyricsHighlight();
+                return;
+            }
+            view.loadKey = key;
+            const token = ++view.requestToken;
+            clearLyricsView(view);
+            if (!lyricsClient || !window.Lyrics) {
+                setLyricsStatus(view, '歌詞を取得できませんでした。',
+                    () => loadLyricsInto(view, music, vocal, true));
+                return;
+            }
+            setLyricsStatus(view, '歌詞を読み込み中…');
+            lyricsClient.loadSongLyrics(music.id).then((payload) => {
+                if (token !== view.requestToken) return;
+                if (!payload) {
+                    clearLyricsView(view);
+                    setLyricsStatus(view, 'この曲の歌詞はありません。');
+                    return;
+                }
+                const model = window.Lyrics.normalizeLyrics(
+                    payload, lyricsVocalIdentity(vocal));
+                if (!model) throw new Error('invalid lyrics model');
+                renderLyricsModel(view, model);
+                syncLyricsHighlight();
+                ensureLyricsSyncLoop();
+            }).catch((error) => {
+                if (token !== view.requestToken) return;
+                console.warn('Lyrics load failed:', error);
+                clearLyricsView(view);
+                setLyricsStatus(view, '歌詞を取得できませんでした。',
+                    () => loadLyricsInto(view, music, vocal, true));
+            });
+        }
+
+        function playerLyricsTarget() {
+            // The panel always follows the actually playing song/vocal,
+            // even when the player page is showing another playlist.
+            return currentMusic
+                ? { music: currentMusic, vocal: currentVocal }
+                : { music: null, vocal: null };
+        }
+
+        function refreshPlayerLyrics(force = false) {
+            if (!playerLyricsView || !lyricsPanelOpen) return;
+            const target = playerLyricsTarget();
+            loadLyricsInto(playerLyricsView, target.music, target.vocal, force);
+        }
+
+        function refreshModalLyrics(force = false) {
+            if (!modalLyricsView) return;
+            loadLyricsInto(modalLyricsView, modalMusic, modalVocal, force);
+        }
+
+        function scrollLyricsToLine(view, index) {
+            const el = view.lineEls[index];
+            const container = view.scrollEl;
+            if (!el || !container || typeof el.offsetTop !== 'number' ||
+                    typeof container.clientHeight !== 'number') return;
+            const target = Math.max(0,
+                el.offsetTop - container.clientHeight / 2 + (el.offsetHeight || 0) / 2);
+            view.programmaticScrollUntil = Date.now() + 700;
+            container.scrollTop = target;
+        }
+
+        function syncLyricsView(view, time, isCurrent) {
+            if (!view || !view.model) return;
+            if (view.seekableState !== !!isCurrent) {
+                view.seekableState = !!isCurrent;
+                view.lineEls.forEach((el) => el.classList.toggle('seekable', !!isCurrent));
+            }
+            if (!isCurrent || !window.Lyrics) {
+                if (view.activeIndex >= 0) {
+                    view.lineEls[view.activeIndex]?.classList.remove('active');
+                    (view.piecesByLine[view.activeIndex] || [])
+                        .forEach((piece) => piece.el.classList.remove('sung'));
+                    view.activeIndex = -1;
+                }
+                return;
+            }
+            const index = window.Lyrics.activeLineIndex(view.model.lines, time);
+            if (index !== view.activeIndex) {
+                if (view.activeIndex >= 0) {
+                    view.lineEls[view.activeIndex]?.classList.remove('active');
+                    (view.piecesByLine[view.activeIndex] || [])
+                        .forEach((piece) => piece.el.classList.remove('sung'));
+                }
+                view.activeIndex = index;
+                if (index >= 0) {
+                    view.lineEls[index]?.classList.add('active');
+                    if (view.follow) scrollLyricsToLine(view, index);
+                }
+            }
+            if (index >= 0) {
+                (view.piecesByLine[index] || []).forEach((piece) => {
+                    piece.el.classList.toggle('sung', time >= piece.end);
+                });
+            }
+        }
+
+        function playerLyricsVisible() {
+            if (!lyricsPanelOpen) return false;
+            const container = uiRef('player-view-container');
+            return !!container && container.style.display !== 'none';
+        }
+
+        function modalLyricsVisible() {
+            const modal = uiRef('detail-modal');
+            return !!modal && modal.classList.contains('show') && !!modalLyricsView;
+        }
+
+        // Highlight from the engine's clock. Cheap and idempotent; called
+        // from position updates and, while playing with lyrics on screen,
+        // from a rAF loop that stops as soon as lyrics leave the screen,
+        // the tab hides, or playback pauses.
+        function syncLyricsHighlight() {
+            if (document.visibilityState !== 'visible') return;
+            const time = playbackEngine?.audio &&
+                    Number.isFinite(playbackEngine.audio.currentTime)
+                ? playbackEngine.audio.currentTime : 0;
+            if (playerLyricsVisible() && playerLyricsView) {
+                const target = playerLyricsTarget();
+                syncLyricsView(playerLyricsView, time,
+                    !!target.music && playerLyricsView.model?.musicId === target.music.id);
+            }
+            if (modalLyricsVisible()) {
+                syncLyricsView(modalLyricsView, time, isModalSelectionCurrent());
+            }
+        }
+
+        function ensureLyricsSyncLoop() {
+            if (lyricsFramePending) return;
+            if (document.visibilityState !== 'visible') return;
+            if (playbackEngine?.state?.intent !== 'playing') return;
+            if (!playerLyricsVisible() && !modalLyricsVisible()) return;
+            lyricsFramePending = true;
+            let synchronous = true;
+            const frame = () => {
+                if (synchronous) {
+                    // A synchronous rAF (test doubles) must not recurse.
+                    setTimeout(() => { lyricsFramePending = false; lyricsFrame(); }, 50);
+                    return;
+                }
+                lyricsFramePending = false;
+                lyricsFrame();
+            };
+            if (typeof requestAnimationFrame === 'function') requestAnimationFrame(frame);
+            else setTimeout(frame, 50);
+            synchronous = false;
+        }
+
+        function lyricsFrame() {
+            syncLyricsHighlight();
+            ensureLyricsSyncLoop();
+        }
+
+        function toggleLyricsPanel() {
+            lyricsPanelOpen = !lyricsPanelOpen;
+            const panel = uiRef('p-lyrics-panel');
+            const button = uiRef('p-btn-lyrics');
+            if (panel) panel.hidden = !lyricsPanelOpen;
+            if (button) {
+                button.classList.toggle('active', lyricsPanelOpen);
+                setPressed(button, lyricsPanelOpen);
+                button.title = lyricsPanelOpen ? '歌詞 (オン)' : '歌詞 (オフ)';
+            }
+            if (lyricsPanelOpen) {
+                if (!playerLyricsView && panel) {
+                    playerLyricsView = createLyricsView('player', panel, () => {
+                        const target = playerLyricsTarget();
+                        return !!target.music &&
+                            playerLyricsView?.model?.musicId === target.music.id;
+                    });
+                }
+                refreshPlayerLyrics();
+                syncLyricsHighlight();
+                ensureLyricsSyncLoop();
+            }
         }
 
         // References to the detail modal's regenerated controls, refreshed on
@@ -5254,6 +5833,13 @@
             });
             body.appendChild(infoCont);
 
+            const lyricsSection = document.createElement('div');
+            lyricsSection.className = 'lyrics-section';
+            lyricsSection.id = 'modal-lyrics-section';
+            body.appendChild(lyricsSection);
+            modalLyricsView = createLyricsView('modal', lyricsSection,
+                () => isModalSelectionCurrent());
+
             const origLink = origMap.get(music.id);
             const videoUrl = getSafeVideoUrl(origLink);
             if (videoUrl) {
@@ -5303,6 +5889,9 @@
             // only: playback, Media Session and speech continue untouched.
             syncPlaybackUI();
             updatePositionUI(true);
+            refreshModalLyrics();
+            syncLyricsHighlight();
+            ensureLyricsSyncLoop();
         }
 
         function closeDetailModal() {
@@ -5440,6 +6029,9 @@
 
             updateMiniPlayerVisibility();
             syncPlayingCardClasses();
+            // Lyrics follow the player page target; a no-op while the panel
+            // is closed, and never blocks the track change that called us.
+            refreshPlayerLyrics();
         }
 
         // ---- Playback integration ---------------------------------------------
@@ -5864,6 +6456,8 @@
                     modalRefs.timeDuration.textContent = formatTime(modalIsCurrent ? duration : 0);
                 }
             }
+            syncLyricsHighlight();
+            ensureLyricsSyncLoop();
         }
 
         function handlePlaylistStorageEvent(event) {

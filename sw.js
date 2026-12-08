@@ -1,10 +1,11 @@
 const CACHE_PREFIX = 'sekai-music-db-pwa-';
-const CACHE_NAME = `${CACHE_PREFIX}v6`;
+const CACHE_NAME = `${CACHE_PREFIX}v7`;
 const APP_SHELL = [
   './',
   './index.html',
   './js/app-core.js',
   './js/playback-engine.js',
+  './js/lyrics.js',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -18,6 +19,7 @@ const REQUIRED_SHELL = new Set([
   './index.html',
   './js/app-core.js',
   './js/playback-engine.js',
+  './js/lyrics.js',
   './manifest.json'
 ]);
 const NAVIGATION_TIMEOUT_MS = 3500;

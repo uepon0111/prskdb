@@ -17,6 +17,7 @@ const repoDir = path.dirname(fileURLToPath(new URL('../index.html', import.meta.
 const indexHtml = fs.readFileSync(path.join(repoDir, 'index.html'), 'utf8');
 const appCoreJs = fs.readFileSync(path.join(repoDir, 'js/app-core.js'), 'utf8');
 const engineJs = fs.readFileSync(path.join(repoDir, 'js/playback-engine.js'), 'utf8');
+const lyricsJs = fs.readFileSync(path.join(repoDir, 'js/lyrics.js'), 'utf8');
 const inlineJs = indexHtml.match(/<script>([\s\S]*?)<\/script>/)[1];
 const bodyHtml = indexHtml.match(/<body>([\s\S]*?)<script src=/)[1];
 
@@ -64,6 +65,7 @@ class FakeElement {
             }
         };
     }
+    get lastChild() { return this.children[this.children.length - 1] || null; }
     get className() { return [...this._classes].join(' '); }
     set className(value) {
         this._classes = new Set(String(value).split(/\s+/).filter(Boolean));
@@ -273,6 +275,7 @@ function parseInto(root, html) {
         }
         if (attrs.value !== undefined) el.value = attrs.value;
         if (attrs.checked !== undefined) el.checked = true;
+        if (attrs.hidden !== undefined) el.hidden = true;
         stack[stack.length - 1].appendChild(el);
         if (!VOID_TAGS.has(tagName) && !selfClosing) stack.push(el);
     }
@@ -379,6 +382,11 @@ async function bootApp({ storageSeed = {}, fixtures = makeFixtures(), fetchOverr
         activeElement: null,
         createElement: (tag) => new FakeElement(tag),
         createDocumentFragment: () => new FakeElement('#fragment'),
+        createTextNode: (text) => {
+            const node = new FakeElement('#text');
+            node._text = String(text);
+            return node;
+        },
         getElementById: (id) => queryAll(body, `#${id}`)[0] || null,
         querySelector: (sel) => queryAll(body, sel)[0] || null,
         querySelectorAll: (sel) => queryAll(body, sel),
@@ -465,6 +473,7 @@ async function bootApp({ storageSeed = {}, fixtures = makeFixtures(), fetchOverr
     vm.createContext(sandbox);
     vm.runInContext(appCoreJs, sandbox);
     vm.runInContext(engineJs, sandbox);
+    vm.runInContext(lyricsJs, sandbox);
     vm.runInContext(inlineJs, sandbox);
 
     const tick = async (times = 6) => {
@@ -790,4 +799,96 @@ test('smoke: playback preloads three tracks ahead and audio falls back to Uni', 
     audio.dispatch('error');
     await app.tick();
     assert.ok(audio.src.startsWith('https://assets.unipjsk.com/ondemand/music/long/'));
+});
+
+test('smoke: lyrics panel and modal section render singers, icons and sync', async () => {
+    const payload = {
+        musicId: 1, duration: 30, vocalId: null, assetbundle: 'v1_sekai',
+        format: 'bilingual_json',
+        performers: [{ performerId: '歌唱者-01', name: '星乃一歌', characterId: 1 }],
+        lines: [
+            {
+                start: 1, end: 5, text: 'あいうえお',
+                segments: [{ text: 'あいうえお', performerIds: ['歌唱者-01'] }],
+                words: [
+                    { from: 0, to: 2, start: 1, end: 3 },
+                    { from: 2, to: 5, start: 3, end: 5 }
+                ],
+                ruby: [{ from: 0, to: 1, reading: 'あ' }]
+            },
+            {
+                start: 6, end: 10, text: 'かきくけこ',
+                segments: [{ text: 'かきくけこ', performerIds: ['歌唱者-01'] }]
+            }
+        ],
+        versions: [{
+            vocalId: 999, assetbundle: 'v1_vs', duration: 30, source: 'A',
+            performers: [{ performerId: '歌唱者-03', name: '初音ミク', characterId: 3 }],
+            singers: [
+                { row: 0, segments: [{ text: 'あいうえお', performerIds: ['歌唱者-03'] }] },
+                { row: 1, segments: [{ text: 'かきくけこ', performerIds: ['歌唱者-03'] }] }
+            ]
+        }],
+        sources: [['https://example.test/wiki/Song?oldid=1', 'CC BY-SA 4.0',
+            'https://creativecommons.org/licenses/by-sa/4.0/']]
+    };
+    const app = await bootApp({
+        fetchOverride: async (url) => {
+            if (url === 'https://jp-master.unipjsk.com/lyrics/version.json') {
+                return { ok: true, status: 200, json: async () => ({ v: 1, songs: { 1: '0123456789abcdef' } }) };
+            }
+            if (url === 'https://jp-master.unipjsk.com/lyrics/1.0123456789abcdef.json') {
+                return { ok: true, status: 200, json: async () => payload };
+            }
+            return null;
+        }
+    });
+
+    // Open the detail modal for song 1: lyrics section loads underneath the
+    // music info, with legend icon and source attribution.
+    app.byId('btn-filter').click();
+    const search = app.byId('search-input');
+    search.value = 'tell';
+    search.dispatch('input');
+    app.byId('btn-apply-list-filters').click();
+    app.byId('music-list').querySelectorAll('.music-item')[0].click();
+    await app.tick();
+    const section = app.byId('modal-lyrics-section');
+    assert.ok(section);
+    assert.equal(section.querySelectorAll('.lyrics-line').length, 2, section.textContent);
+    assert.match(section.textContent, /星乃一歌/);
+    assert.equal(section.querySelectorAll('.lyrics-legend-icon').length, 1);
+    assert.equal(section.querySelector('.lyrics-source'), null);
+    assert.ok(section.querySelector('rt'));
+
+    // Switching the vocal selection re-renders the singer assignment.
+    const vocalButtons = app.byId('modal-vocal-selector').querySelectorAll('.vocal-btn');
+    vocalButtons[1].click();
+    await app.tick();
+    assert.match(section.textContent, /初音ミク/);
+    assert.equal(app.audio().playCalls, 0); // selection alone never plays
+
+    // Play, then click the second line: it seeks and becomes active.
+    app.byId('play-pause-btn').click();
+    await app.tick();
+    const audio = app.audio();
+    assert.ok(audio.playCalls >= 1);
+    section.querySelectorAll('.lyrics-line')[1].click();
+    await app.tick();
+    assert.equal(audio.currentTime, 6);
+    assert.ok(section.querySelectorAll('.lyrics-line')[1].classList.contains('active'));
+
+    // Player panel: toggle shows the same song's lyrics for the playing vocal.
+    app.byId('btn-close-modal').click();
+    app.byId('menu-view-player').click();
+    const panel = app.byId('p-lyrics-panel');
+    assert.equal(panel.hidden, true);
+    app.byId('p-btn-lyrics').click();
+    await app.tick();
+    assert.equal(panel.hidden, false);
+    assert.equal(app.byId('p-btn-lyrics').getAttribute('aria-pressed'), 'true');
+    assert.equal(panel.querySelectorAll('.lyrics-line').length, 2);
+    assert.match(panel.textContent, /初音ミク/);
+    app.byId('p-btn-lyrics').click();
+    assert.equal(panel.hidden, true);
 });
