@@ -1323,17 +1323,6 @@
         .lyrics-piece { transition: opacity 0.15s; }
         .lyrics-line.active .lyrics-piece { opacity: 0.55; }
         .lyrics-line.active .lyrics-piece.sung { opacity: 1; }
-        .lyrics-source {
-            margin-top: 10px;
-            padding-top: 8px;
-            border-top: 1px dashed var(--border-color);
-            font-size: 11px;
-            color: var(--text-sub);
-            word-break: break-all;
-        }
-        .lyrics-source:empty { display: none; }
-        .lyrics-source a { color: var(--accent-color); text-decoration: none; }
-        .lyrics-source a:hover { text-decoration: underline; }
 
         .diff-table {
             width: 100%;
@@ -5338,12 +5327,10 @@
             const linesEl = document.createElement('div');
             linesEl.className = 'lyrics-lines';
             scrollEl.append(statusEl, linesEl);
-            const sourceEl = document.createElement('div');
-            sourceEl.className = 'lyrics-source';
-            root.append(header, legendEl, scrollEl, sourceEl);
+            root.append(header, legendEl, scrollEl);
 
             const view = {
-                kind, root, legendEl, scrollEl, statusEl, linesEl, sourceEl, followBtn,
+                kind, root, legendEl, scrollEl, statusEl, linesEl, followBtn,
                 isCurrent, model: null, lineEls: [], piecesByLine: [],
                 activeIndex: -1, follow: true, requestToken: 0,
                 loadKey: null, programmaticScrollUntil: 0
@@ -5402,7 +5389,6 @@
             view.seekableState = null;
             view.legendEl.textContent = '';
             view.linesEl.textContent = '';
-            view.sourceEl.textContent = '';
             updateLyricsFollowButton(view);
         }
 
@@ -5427,51 +5413,6 @@
                 item.append(dot, name);
                 view.legendEl.appendChild(item);
             });
-        }
-
-        function renderLyricsSources(view, model) {
-            view.sourceEl.textContent = '';
-            const sources = Array.isArray(model.sources) ? model.sources : [];
-            sources.forEach((source, index) => {
-                if (index) view.sourceEl.appendChild(document.createTextNode(' / '));
-                view.sourceEl.appendChild(document.createTextNode('出典: '));
-                const url = safeHttpsUrl(source[0]);
-                if (url) {
-                    const link = document.createElement('a');
-                    link.href = url.href;
-                    link.target = '_blank';
-                    link.rel = 'noopener';
-                    link.textContent = url.hostname;
-                    view.sourceEl.appendChild(link);
-                } else {
-                    view.sourceEl.appendChild(document.createTextNode(String(source[0])));
-                }
-                if (source[1]) {
-                    view.sourceEl.appendChild(document.createTextNode('（'));
-                    const licenseUrl = safeHttpsUrl(source[2]);
-                    if (licenseUrl) {
-                        const link = document.createElement('a');
-                        link.href = licenseUrl.href;
-                        link.target = '_blank';
-                        link.rel = 'noopener';
-                        link.textContent = source[1];
-                        view.sourceEl.appendChild(link);
-                    } else {
-                        view.sourceEl.appendChild(document.createTextNode(source[1]));
-                    }
-                    view.sourceEl.appendChild(document.createTextNode('）'));
-                }
-            });
-        }
-
-        function safeHttpsUrl(value) {
-            if (typeof value !== 'string' || !value) return null;
-            try {
-                const url = new URL(value);
-                return url.protocol === 'https:' ? url : null;
-            } catch (e) {
-                return null;
-            }
         }
 
         // Cut a line into pieces at singer-segment, character-timing and
@@ -5569,7 +5510,6 @@
                 view.linesEl.appendChild(built.el);
             });
             renderLyricsLegend(view, model);
-            renderLyricsSources(view, model);
             setLyricsStatus(view, model.lines.length ? null : 'この曲の歌詞はありません。');
             view.follow = true;
             updateLyricsFollowButton(view);

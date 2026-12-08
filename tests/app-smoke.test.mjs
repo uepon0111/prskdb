@@ -858,7 +858,7 @@ test('smoke: lyrics panel and modal section render singers, icons and sync', asy
     assert.equal(section.querySelectorAll('.lyrics-line').length, 2, section.textContent);
     assert.match(section.textContent, /星乃一歌/);
     assert.equal(section.querySelectorAll('.lyrics-legend-icon').length, 1);
-    assert.match(section.querySelector('.lyrics-source').textContent, /CC BY-SA 4\.0/);
+    assert.equal(section.querySelector('.lyrics-source'), null);
     assert.ok(section.querySelector('rt'));
 
     // Switching the vocal selection re-renders the singer assignment.
