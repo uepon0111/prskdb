@@ -44,10 +44,12 @@
     // Public CORS proxies, tried in order after the direct route. "{url}"
     // is replaced with the percent-encoded target URL, "{raw}" with the
     // target URL as-is (for proxies that take it as a path suffix).
+    // cors.dev first: verified working 2026-12-08, while AllOrigins
+    // answered 520 and cors.lol was rate-limited at that time.
     var DEFAULT_PROXIES = [
+        'https://proxy.cors.dev/{raw}',
         'https://api.allorigins.win/raw?url={url}',
-        'https://api.cors.lol/?url={url}',
-        'https://proxy.cors.dev/{raw}'
+        'https://api.cors.lol/?url={url}'
     ];
     var HASH_PATTERN = /^[a-f0-9]{16}$/;
     // Rows whose cues start this close together were written for one moment.
