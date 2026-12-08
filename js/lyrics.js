@@ -10,6 +10,15 @@
  * block track transitions. Fetch is injectable for Node unit tests
  * (tests/lyrics.test.mjs).
  *
+ * Uni sends no Access-Control-Allow-Origin for this site's origin, so a
+ * direct fetch is blocked by CORS in production. Each resource is therefore
+ * fetched through a chain of routes: direct first (fastest if Uni ever
+ * allows CORS), then public CORS proxies in order. Only the lyrics JSON URL
+ * is handed to a proxy, never credentials. A route counts as successful
+ * only when the response parses as JSON and passes the same shape
+ * validation as a direct response (proxies may answer with HTML error
+ * pages); the last route that succeeded is tried first next time.
+ *
  * Published shape (verified 2026-12-08):
  *   GET /lyrics/version.json -> { v: 1, songs: { "<musicId>": "<16 hex>" } }
  *   GET /lyrics/{musicId}.{hash}.json -> one song resource. Songs missing
@@ -30,7 +39,16 @@
 
     var DEFAULT_BASE_URL = 'https://jp-master.unipjsk.com/lyrics';
     var INDEX_TTL_MS = 60000;
-    var FETCH_TIMEOUT_MS = 15000;
+    // Per route attempt, so a dead route cannot stall the whole chain.
+    var FETCH_TIMEOUT_MS = 8000;
+    // Public CORS proxies, tried in order after the direct route. "{url}"
+    // is replaced with the percent-encoded target URL, "{raw}" with the
+    // target URL as-is (for proxies that take it as a path suffix).
+    var DEFAULT_PROXIES = [
+        'https://api.allorigins.win/raw?url={url}',
+        'https://api.cors.lol/?url={url}',
+        'https://proxy.cors.dev/{raw}'
+    ];
     var HASH_PATTERN = /^[a-f0-9]{16}$/;
     // Rows whose cues start this close together were written for one moment.
     var SAME_CUE_SEC = 0.05;
@@ -60,13 +78,31 @@
         var indexTtlMs = isFiniteNumber(opts.indexTtlMs) ? opts.indexTtlMs : INDEX_TTL_MS;
         var timeoutMs = isFiniteNumber(opts.timeoutMs) ? opts.timeoutMs : FETCH_TIMEOUT_MS;
         var now = typeof opts.now === 'function' ? opts.now : function () { return Date.now(); };
+        // Route 0 is the direct URL; the rest wrap it in a CORS proxy.
+        // Callers may inject their own proxy templates (or [] to disable).
+        var proxies = Array.isArray(opts.proxies)
+            ? opts.proxies.filter(function (p) { return typeof p === 'string' && p; })
+            : DEFAULT_PROXIES.slice();
+        var routeCount = proxies.length + 1;
+        var preferredRoute = 0; // last route that succeeded
 
         var indexEntry = null; // { at, request } last index load attempt
         var resources = new Map(); // "<musicId>.<hash>" -> Promise<payload>
         var lookups = new Map(); // musicId -> Promise<payload|null>
 
-        function fetchJson(path, cacheMode) {
-            if (!fetchImpl) return Promise.reject(new Error('Lyrics: fetch unavailable'));
+        function routeUrl(route, targetUrl) {
+            if (route === 0) return targetUrl;
+            var template = proxies[route - 1];
+            if (template.indexOf('{url}') >= 0) {
+                return template.split('{url}').join(encodeURIComponent(targetUrl));
+            }
+            if (template.indexOf('{raw}') >= 0) {
+                return template.split('{raw}').join(targetUrl);
+            }
+            return template + targetUrl;
+        }
+
+        function fetchJsonOnce(url, cacheMode) {
             var init = { credentials: 'omit', cache: cacheMode };
             var timer = null;
             if (typeof AbortController !== 'undefined' && timeoutMs > 0) {
@@ -77,7 +113,7 @@
             }
             var request;
             try {
-                request = Promise.resolve(fetchImpl(baseUrl + '/' + path, init));
+                request = Promise.resolve(fetchImpl(url, init));
             } catch (error) {
                 request = Promise.reject(error);
             }
@@ -95,6 +131,51 @@
             });
         }
 
+        // Fetch one resource through the route chain. `validate(data)` must
+        // throw for anything that is not the expected JSON shape, so an
+        // HTML error page or a wrong document from a proxy falls through
+        // to the next route instead of being accepted. The route that
+        // succeeded is preferred for the next resource.
+        function fetchJson(path, cacheMode, validate) {
+            if (!fetchImpl) return Promise.reject(new Error('Lyrics: fetch unavailable'));
+            var targetUrl = baseUrl + '/' + path;
+            var order = [preferredRoute];
+            for (var i = 0; i < routeCount; i++) {
+                if (i !== preferredRoute) order.push(i);
+            }
+            var lastError = null;
+            var validationError = null;
+            function attempt(index) {
+                if (index >= order.length) {
+                    // A shape mismatch is more informative than a later
+                    // transport failure, so surface it if one occurred.
+                    throw validationError || lastError ||
+                        new Error('Lyrics: fetch failed');
+                }
+                var route = order[index];
+                return fetchJsonOnce(routeUrl(route, targetUrl), cacheMode)
+                    .then(function (data) {
+                        validate(data);
+                        preferredRoute = route;
+                        return data;
+                    })
+                    .catch(function (error) {
+                        lastError = error;
+                        if (!validationError && error && error.lyricsValidation) {
+                            validationError = error;
+                        }
+                        return attempt(index + 1);
+                    });
+            }
+            return attempt(0);
+        }
+
+        function validationFailure(message) {
+            var error = new Error(message);
+            error.lyricsValidation = true;
+            return error;
+        }
+
         // The index is small and revalidated at most once per TTL; a failed
         // re-read keeps serving the last good index instead of failing every
         // song, and only a failed first read rejects.
@@ -102,11 +183,10 @@
             if (indexEntry && now() - indexEntry.at < indexTtlMs) return indexEntry.request;
             var previous = indexEntry;
             var entry = { at: now(), request: null };
-            entry.request = fetchJson('version.json', 'no-cache').then(function (data) {
+            entry.request = fetchJson('version.json', 'no-cache', function (data) {
                 if (!isObject(data) || !isObject(data.songs)) {
-                    throw new Error('Lyrics: invalid index');
+                    throw validationFailure('Lyrics: invalid index');
                 }
-                return data;
             }).catch(function (error) {
                 if (indexEntry === entry) indexEntry = previous;
                 if (previous) return previous.request;
@@ -135,13 +215,12 @@
                 var key = id + '.' + hash;
                 var resource = resources.get(key);
                 if (!resource) {
-                    resource = fetchJson(key + '.json', 'default').then(function (data) {
+                    resource = fetchJson(key + '.json', 'default', function (data) {
                         if (!isObject(data) || Number(data.musicId) !== id ||
                                 !isFiniteNumber(data.duration) || data.duration < 0 ||
                                 (data.format !== 'lrc' && data.format !== 'bilingual_json')) {
-                            throw new Error('Lyrics: invalid payload');
+                            throw validationFailure('Lyrics: invalid payload');
                         }
-                        return data;
                     });
                     resources.set(key, resource);
                     resource.catch(function () {
