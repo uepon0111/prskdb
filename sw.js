@@ -1,9 +1,11 @@
 const CACHE_PREFIX = 'sekai-music-db-pwa-';
-const CACHE_NAME = `${CACHE_PREFIX}v9`;
+const CACHE_NAME = `${CACHE_PREFIX}v10`;
 const APP_SHELL = [
   './',
   './index.html',
+  './css/redesign.css',
   './js/app-core.js',
+  './js/recommendations.js',
   './js/playback-engine.js',
   './js/lyrics.js',
   './manifest.json',
@@ -17,7 +19,9 @@ const APP_SHELL = [
 const REQUIRED_SHELL = new Set([
   './',
   './index.html',
+  './css/redesign.css',
   './js/app-core.js',
+  './js/recommendations.js',
   './js/playback-engine.js',
   './js/lyrics.js',
   './manifest.json'

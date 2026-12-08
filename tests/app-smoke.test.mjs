@@ -18,6 +18,7 @@ const indexHtml = fs.readFileSync(path.join(repoDir, 'index.html'), 'utf8');
 const appCoreJs = fs.readFileSync(path.join(repoDir, 'js/app-core.js'), 'utf8');
 const engineJs = fs.readFileSync(path.join(repoDir, 'js/playback-engine.js'), 'utf8');
 const lyricsJs = fs.readFileSync(path.join(repoDir, 'js/lyrics.js'), 'utf8');
+const recommendationsJs = fs.readFileSync(path.join(repoDir, 'js/recommendations.js'), 'utf8');
 const inlineJs = indexHtml.match(/<script>([\s\S]*?)<\/script>/)[1];
 const bodyHtml = indexHtml.match(/<body>([\s\S]*?)<script src=/)[1];
 
@@ -40,7 +41,10 @@ class FakeElement {
         this.parentNode = null;
         this.attributes = {};
         this.dataset = {};
-        this.style = {};
+        this.style = {
+            setProperty(name, value) { this[name] = String(value); },
+            removeProperty(name) { delete this[name]; }
+        };
         this._classes = new Set();
         this._listeners = {};
         this._text = '';
@@ -479,6 +483,7 @@ async function bootApp({ storageSeed = {}, fixtures = makeFixtures(), fetchOverr
     vm.runInContext(appCoreJs, sandbox);
     vm.runInContext(engineJs, sandbox);
     vm.runInContext(lyricsJs, sandbox);
+    vm.runInContext(recommendationsJs, sandbox);
     vm.runInContext(inlineJs, sandbox);
 
     const tick = async (times = 6) => {
@@ -599,7 +604,7 @@ test('smoke: playlist playback advances synchronously on ended', async () => {
     assert.equal(playerList.querySelectorAll('.music-item.playing').length, 1);
 });
 
-test('smoke: settings Escape returns to list with controls restored', async () => {
+test('smoke: settings Escape returns home with controls restored', async () => {
     const app = await bootApp();
     app.byId('menu-view-settings').click();
     assert.equal(app.byId('settings-view-container').style.display, 'block');
@@ -609,8 +614,12 @@ test('smoke: settings Escape returns to list with controls restored', async () =
     toggle.checked = false;
     toggle.dispatch('change');
     assert.equal(JSON.parse(app.storage.get('speechInfoSettings')).enabled, false);
-    // Escape: regression check for the old bug that left list controls hidden.
+    // Escape returns to the home view (the initial screen in the new IA).
     app.dispatchDocument('keydown', { key: 'Escape' });
+    assert.equal(app.byId('home-view-container').style.display, 'block');
+    assert.equal(app.byId('settings-view-container').style.display, 'none');
+    // Library controls come back when the library is opened again.
+    app.byId('menu-view-list').click();
     assert.equal(app.byId('list-view-container').style.display, 'block');
     assert.equal(app.byId('list-only-controls').style.display, 'flex');
 });
@@ -933,4 +942,51 @@ test('smoke: narrow screens get 1/2/3 list columns as the buttons promise', () =
     const narrow = indexHtml.match(/@media \(max-width: 480px\) \{([\s\S]*?)\n        \}/)[1];
     assert.match(narrow, /\.layout-3 \{ grid-template-columns: repeat\(2, 1fr\)/);
     assert.match(narrow, /\.layout-5 \{ grid-template-columns: repeat\(3, 1fr\)/);
+});
+
+test('smoke: home is the initial view with recommendations and entrances', async () => {
+    const app = await bootApp();
+    assert.notEqual(app.byId('home-view-container').style.display, 'none');
+    assert.equal(app.byId('list-view-container').style.display, 'none');
+    assert.ok(app.byId('menu-view-home').classList.contains('active'));
+    // Recommendations, newest rail, playlist shortcuts and entrances render.
+    assert.match(app.byId('home-recommend').textContent, /おすすめ/);
+    assert.equal(app.byId('home-new').querySelectorAll('.music-item').length, 5);
+    assert.ok(app.byId('home-playlists').querySelectorAll('.home-playlist-card').length >= 1);
+    assert.ok(app.byId('home-units').querySelectorAll('.entrance-card').length >= 5);
+    assert.ok(app.byId('home-chars').querySelectorAll('.char-entrance').length >= 1);
+    // Continue card stays hidden until something is playing/paused.
+    assert.equal(app.byId('home-continue-section').hidden, true);
+
+    // A unit entrance opens the library with that filter applied.
+    app.byId('home-units').querySelectorAll('.entrance-card')[0].click();
+    assert.equal(app.byId('list-view-container').style.display, 'block');
+    assert.equal(app.byId('home-view-container').style.display, 'none');
+    assert.ok(app.byId('active-filter-chips').querySelectorAll('.active-filter-chip').length >= 1);
+    assert.match(app.byId('library-count').textContent, /曲$/);
+});
+
+test('smoke: listening is aggregated locally and can be reset', async () => {
+    const app = await bootApp();
+    app.byId('menu-view-player').click();
+    app.byId('playlist-card-grid').querySelectorAll('.primary-btn')[0].click();
+    app.byId('player-music-list').querySelectorAll('.music-item')[0].click();
+    await app.tick();
+    const audio = app.audio();
+    assert.equal(audio.paused, false);
+    // FakeAudio duration is 30s, so the threshold is 15s of real listening.
+    for (let pos = 0; pos <= 16; pos += 1) {
+        audio.currentTime = pos;
+        audio.dispatch('timeupdate');
+    }
+    await app.tick();
+    const raw = app.storage.get('sekaiMusicListenStats_v1');
+    assert.ok(raw, 'listen stats should be stored');
+    const stats = JSON.parse(raw);
+    assert.equal(stats.total, 1);
+    assert.equal(Object.values(stats.songs)[0].c, 1);
+
+    app.byId('menu-view-settings').click();
+    app.byId('reset-listen-stats').click();
+    assert.equal(app.storage.has('sekaiMusicListenStats_v1'), false);
 });
