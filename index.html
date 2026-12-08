@@ -2242,7 +2242,7 @@
                 <div id="playlist-share-help" class="playlist-share-help">
                     文字列をコピーして共有できます。受け取った文字列は、この画面に貼り付けてインポートしてください。
                 </div>
-                <textarea id="playlist-share-textarea" class="playlist-share-textarea" spellcheck="false" autocomplete="off" placeholder="Base64文字列を貼り付けてください"></textarea>
+                <textarea id="playlist-share-textarea" class="playlist-share-textarea" spellcheck="false" autocomplete="off" placeholder="共有文字列を貼り付けてください"></textarea>
                 <div class="playlist-share-footer">
                     <button type="button" class="reset-btn" id="playlist-share-cancel">閉じる</button>
                     <button type="button" class="secondary-btn" id="playlist-share-copy">
@@ -2539,6 +2539,9 @@
         let playlistPickerSearchTerm = '';
         let playlistPickerReturnView = 'selection';
         let playlistShareMode = 'import';
+        let playlistShareExportPromise = null;
+        let playlistShareExportToken = 0;
+        let playlistShareImportInProgress = false;
         let playingPlaylistId = null;
         let isShuffle = safeStorage.get(`${PLAYBACK_SETTINGS_STORAGE_KEY}:shuffle`) === 'true';
         let repeatMode = ['none', 'all', 'one'].includes(safeStorage.get(`${PLAYBACK_SETTINGS_STORAGE_KEY}:repeat`))
@@ -3453,7 +3456,24 @@
             return Core.encodePlaylistForSharing(playlist);
         }
 
-        function openPlaylistShareModal(mode, targetId = null) {
+        function shareImportErrorMessage(error) {
+            switch (error && error.code) {
+                case 'truncated':
+                    return '共有文字列が途中で切れているようです。全文をコピーして貼り付けてください。';
+                case 'corrupt':
+                    return '共有文字列が破損しているようです。コピーし直して貼り付けてください。';
+                case 'unsupported-version':
+                    return 'この共有文字列のバージョンには対応していません。';
+                case 'unsupported-environment':
+                    return 'このブラウザでは共有文字列を解凍できません。別のブラウザでお試しください。';
+                case 'invalid':
+                    return '共有文字列の値が不正なため読み込めません。';
+                default:
+                    return '共有文字列の形式が違うか、旧形式のため読み込めません。';
+            }
+        }
+
+        async function openPlaylistShareModal(mode, targetId = null) {
             const modal = document.getElementById('playlist-share-modal');
             const title = document.getElementById('playlist-share-modal-title');
             const help = document.getElementById('playlist-share-help');
@@ -3463,19 +3483,21 @@
             if (!modal || !title || !help || !textarea || !copyBtn || !importBtn) return;
 
             playlistShareMode = mode === 'export' ? 'export' : 'import';
+            const exportToken = ++playlistShareExportToken;
+            playlistShareExportPromise = null;
 
             const playlist = targetId ? playlists.find(p => p.id === targetId) : null;
             if (playlistShareMode === 'export') {
                 if (!playlist || playlist.default) return;
                 title.textContent = `「${playlist.name}」を共有`;
-                help.textContent = '下のBase64文字列をコピーして共有してください。ボーカル指定も含めて同じ再生リストを作成できます。';
-                textarea.value = encodePlaylistForSharing(playlist);
+                help.textContent = '下の共有文字列をコピーして共有してください。ボーカル指定も含めて同じ再生リストを作成できます。';
+                textarea.value = '';
                 textarea.readOnly = true;
                 copyBtn.style.display = 'inline-flex';
                 importBtn.style.display = 'none';
             } else {
                 title.textContent = '再生リストをインポート';
-                help.textContent = '共有されたBase64文字列を貼り付けてください。現在の再生リストは上書きされず、新しい再生リストとして追加されます。';
+                help.textContent = '共有された文字列を貼り付けてください。現在の再生リストは上書きされず、新しい再生リストとして追加されます。';
                 textarea.value = '';
                 textarea.readOnly = false;
                 copyBtn.style.display = 'none';
@@ -3483,11 +3505,29 @@
             }
             if (!modal.classList.contains('show')) lockBodyScroll();
             setOverlayOpen(modal, true, textarea);
-            if (playlistShareMode === 'export') requestAnimationFrame(() => textarea.select());
+            if (playlistShareMode !== 'export') return;
+
+            // Compression is asynchronous; the modal is already visible and
+            // the copy action awaits this same promise if tapped early.
+            playlistShareExportPromise = encodePlaylistForSharing(playlist);
+            try {
+                const code = await playlistShareExportPromise;
+                if (exportToken !== playlistShareExportToken ||
+                    playlistShareMode !== 'export' ||
+                    !modal.classList.contains('show')) return;
+                textarea.value = code;
+                requestAnimationFrame(() => textarea.select());
+            } catch (e) {
+                if (exportToken !== playlistShareExportToken) return;
+                console.error('Playlist share encode failed:', e);
+                showToast('共有文字列を作成できませんでした。');
+            }
         }
 
         function closePlaylistShareModal() {
             const modal = document.getElementById('playlist-share-modal');
+            playlistShareExportToken++;
+            playlistShareExportPromise = null;
             if (modal && modal.classList.contains('show')) {
                 setOverlayOpen(modal, false);
                 releaseBodyScroll();
@@ -3497,7 +3537,16 @@
 
         async function copyPlaylistShareCode() {
             const textarea = document.getElementById('playlist-share-textarea');
-            if (!textarea || !textarea.value) return;
+            if (!textarea) return;
+            if (!textarea.value && playlistShareExportPromise) {
+                try {
+                    textarea.value = await playlistShareExportPromise;
+                } catch (e) {
+                    showToast('共有文字列を作成できませんでした。');
+                    return;
+                }
+            }
+            if (!textarea.value) return;
             try {
                 if (navigator.clipboard && window.isSecureContext) {
                     await navigator.clipboard.writeText(textarea.value);
@@ -3506,7 +3555,7 @@
                     textarea.select();
                     if (!document.execCommand('copy')) throw new Error('copy failed');
                 }
-                showToast('共有用のBase64文字列をコピーしました。');
+                showToast('共有文字列をコピーしました。');
             } catch (e) {
                 textarea.focus();
                 textarea.select();
@@ -3514,7 +3563,8 @@
             }
         }
 
-        function importPlaylistFromShareCode() {
+        async function importPlaylistFromShareCode() {
+            if (playlistShareImportInProgress) return;
             const textarea = document.getElementById('playlist-share-textarea');
             const rawInput = Core.normalizeBase64Input(textarea?.value);
             if (!dataComplete) {
@@ -3522,48 +3572,51 @@
                 return;
             }
             if (!rawInput) {
-                showToast('共有用のBase64文字列を入力してください。');
+                showToast('共有文字列を入力してください。');
                 textarea?.focus();
                 return;
             }
+            playlistShareImportInProgress = true;
             try {
-                const payload = Core.decodePlaylistShareCode(rawInput);
+                // Decode and validate fully before touching stored playlists:
+                // a truncated/corrupt/invalid code never imports partially.
+                const payload = await Core.decodePlaylistShareCode(rawInput);
 
                 const normalized = normalizeStoredPlaylist({
                     ...payload.playlist,
                     id: makePlaylistId(),
                     default: false
                 });
-                if (!normalized || normalized.default || !normalized.name) throw new Error('invalid playlist');
-
-                const sourceIds = Array.isArray(payload.playlist.songIds) ? payload.playlist.songIds.map(String) : [];
-                const sourceTracks = Array.isArray(payload.playlist.tracks) ? payload.playlist.tracks : [];
-                const missingSongIds = [...new Set(sourceIds)].filter(id => !musicIdSet.has(id));
-                let missingTrackCount = 0;
-                if (payload.version === 2 && sourceTracks.length > 0) {
-                    const validNormalizedKeys = new Set(normalized.tracks.map(t => makePlaylistTrackKey(t.songId, t.vocalKey)));
-                    missingTrackCount = sourceTracks.filter(track => {
-                        const key = track && typeof track === 'object'
-                            ? makePlaylistTrackKey(track.songId, track.vocalKey || track.assetbundleName)
-                            : null;
-                        return !key || !validNormalizedKeys.has(key);
-                    }).length;
-                } else {
-                    missingTrackCount = missingSongIds.length;
+                if (!normalized || normalized.default || !normalized.name) {
+                    const error = new Error('invalid playlist');
+                    error.code = 'invalid';
+                    throw error;
                 }
+
+                const sourceTracks = Array.isArray(payload.playlist.tracks)
+                    ? payload.playlist.tracks : [];
+                const validNormalizedKeys = new Set(
+                    normalized.tracks.map(t => makePlaylistTrackKey(t.songId, t.vocalKey)));
+                const missingCount = sourceTracks.filter(track => {
+                    const key = track && typeof track === 'object'
+                        ? makePlaylistTrackKey(track.songId, track.vocalKey)
+                        : null;
+                    return !key || !validNormalizedKeys.has(key);
+                }).length;
 
                 playlists.push(normalized);
                 savePlaylists();
                 closePlaylistShareModal();
                 renderPlaylistSelection();
-                const missingCount = (payload.version === 2 && sourceTracks.length > 0) ? missingTrackCount : missingSongIds.length;
                 const missingMessage = missingCount > 0
                     ? `\n${missingCount}曲は現在のデータベースに存在しない、または利用できるボーカル情報がないため除外されました。`
                     : '';
                 showToast(`「${normalized.name}」をインポートしました。${missingMessage}`);
             } catch (e) {
                 console.error('Playlist import failed:', e);
-                showToast('共有データを読み込めませんでした。Base64文字列が正しいか確認してください。');
+                showToast(shareImportErrorMessage(e));
+            } finally {
+                playlistShareImportInProgress = false;
             }
         }
 
@@ -4033,6 +4086,7 @@
         }
 
         function cancelSpeechUtterance() {
+            const hadQueuedSpeech = !!(speechJob && speechJob.queued) || speechUnlockInProgress;
             if (speechJob) {
                 clearSpeechJobTimers(speechJob);
                 speechJob.queued = false;
@@ -4044,7 +4098,10 @@
             }
             speechUnlockInProgress = false;
             const synthesis = getSpeechSynthesis();
-            if (synthesis) {
+            // Only touch the shared audio session when speech is actually
+            // active: an unconditional cancel() on every pause can disturb
+            // resumed media playback on some platforms.
+            if (synthesis && (hadQueuedSpeech || synthesis.speaking || synthesis.pending)) {
                 try { synthesis.cancel(); } catch (e) { /* speech must not affect playback */ }
             }
         }
@@ -4266,8 +4323,9 @@
         }
 
         // iOS/Safari may require speech synthesis to be initialized inside a
-        // user gesture. For end timing, speak the same text silently after
-        // audio.play(), then cancel as soon as it starts (or at the cap).
+        // user gesture. For end timing, speak a short fixed phrase silently
+        // after audio.play(), then cancel as soon as it starts (or at the
+        // cap). The announcement text/timing itself is unchanged.
         // For start timing, the real announcement itself is the gesture call.
         function unlockSpeechFromGesture() {
             if (speechUnlocked || speechUnlockInProgress || !speechInfoSettings.enabled ||
@@ -4278,9 +4336,7 @@
             const synthesis = getSpeechSynthesis();
             if (!synthesis || typeof SpeechSynthesisUtterance === 'undefined') return false;
 
-            const entry = playbackEngine?.currentEntry;
-            const parts = entry ? buildSpeechParts(entry.payload?.music, entry.payload?.vocal) : [];
-            const unlockText = parts.join(' ') || '読み上げを開始します。';
+            const unlockText = '読み上げを開始します。';
             speechUnlockInProgress = true;
             const utterance = createSpeechUtterance(unlockText, 0);
 
@@ -4312,7 +4368,7 @@
             speechUnlockTimer = setTimeout(() => {
                 speechUnlockTimer = null;
                 if (finished) return;
-                if (!speechJob?.queued) {
+                if (!speechJob?.queued && (synthesis.speaking || synthesis.pending)) {
                     try { synthesis.cancel(); } catch (e) { /* ignore */ }
                 }
                 finish(false, false);
@@ -5656,6 +5712,7 @@
                 mediaSession: 'mediaSession' in navigator ? navigator.mediaSession : null,
                 MediaMetadata: typeof window.MediaMetadata === 'function' ? window.MediaMetadata : null,
                 audioSession: navigator.audioSession || null,
+                isVisible: () => !document.hidden,
                 shuffle: isShuffle,
                 repeatMode,
                 getStartOffset: () => skipSilence ? 8 : 0,

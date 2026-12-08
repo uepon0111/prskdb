@@ -26,6 +26,15 @@
     var MAX_CONSECUTIVE_FAILURES = 5;
     var POSITION_STATE_INTERVAL_MS = 5000;
     var PERSIST_INTERVAL_MS = 10000;
+    // Resume-after-background-pause recovery. A media element that was
+    // paused while the page was hidden (or for a long time) can report
+    // "playing" while producing no sound; re-establishing it with load()
+    // before the synchronous play() avoids that state. If a resume still
+    // shows no progress shortly afterwards, recover once early instead of
+    // waiting for the full stall timeout.
+    var RESUME_RELOAD_PAUSE_MS = 30000;
+    var RESUME_CHECK_MS = 5000;
+    var MAX_RESUME_RECOVERIES = 1;
 
     function shuffleInPlace(items, rng) {
         for (var i = items.length - 1; i > 0; i--) {
@@ -111,7 +120,9 @@
         this._MediaMetadata = options.MediaMetadata
             || (typeof global.MediaMetadata === 'function' ? global.MediaMetadata : null);
         this._audioSession = options.audioSession || null;
-        this._audioSessionConfigured = false;
+        this._isVisible = typeof options.isVisible === 'function'
+            ? options.isVisible
+            : function () { return true; };
 
         var audio = options.audio || null;
         if (!audio) {
@@ -152,6 +163,8 @@
         this._lastPositionStateAt = 0;
         this._lastPersistAt = 0;
         this._watchdogTimer = null;
+        this._pausedAt = null;
+        this._resumeCheck = null;
 
         this._boundHandlers = {
             play: this._handlePlayEvent.bind(this),
@@ -322,6 +335,8 @@
         this._retryCount = 0;
         this._stallRecoveries = 0;
         this._suppressErrorUntil = 0;
+        this._pausedAt = opts.autoplay ? null : this._now();
+        this._resumeCheck = null;
 
         var startAt = isFiniteNumber(opts.startAt)
             ? Math.max(0, opts.startAt)
@@ -367,17 +382,24 @@
     /* ------------------------------------------------------- playback */
 
     PlaybackEngine.prototype._configureAudioSession = function () {
-        if (this._audioSessionConfigured) return;
-        this._audioSessionConfigured = true;
         if (!this._audioSession) return;
         try {
-            this._audioSession.type = 'playback';
+            // Re-assert on every play(): the OS can reset the session type
+            // after an interruption/background pause, and a non-playback
+            // session is silenced by the hardware silent switch on iOS.
+            if (this._audioSession.type !== 'playback') {
+                this._audioSession.type = 'playback';
+            }
         } catch (e) { /* unsupported: the <audio> element still works */ }
     };
 
     PlaybackEngine.prototype._callPlay = function (generation) {
         this._configureAudioSession();
         try { this.audio.preload = 'auto'; } catch (e) { /* ignore */ }
+        // Defensive: nothing in the app mutes the audible element, but an
+        // externally altered muted/volume must not survive a resume.
+        try { if (this.audio.muted) this.audio.muted = false; } catch (e) { /* ignore */ }
+        try { if (this.audio.volume !== 1) this.audio.volume = 1; } catch (e) { /* ignore */ }
         this._pendingPlayGeneration = generation;
         var result;
         try {
@@ -423,22 +445,51 @@
             this._consecutiveFailures = 0;
             this._stallRecoveries = 0;
         }
+        var now = this._now();
+        var pausedForMs = this._pausedAt == null ? null : now - this._pausedAt;
+        var pageHidden = false;
+        try { pageHidden = !this._isVisible(); } catch (e) { pageHidden = false; }
+        var resumePosition = isFiniteNumber(this._pendingSeek)
+            ? this._pendingSeek
+            : (isFiniteNumber(this.audio.currentTime) ? this.audio.currentTime : 0);
+        // Reload before resuming when the pause happened in the background
+        // (resume is requested while hidden, e.g. from the lock screen) or
+        // lasted a long time. Ordinary short foreground resumes keep the
+        // buffered element untouched.
+        var reloadBeforeResume = !wasEnded && !!this.audio.src &&
+            (pageHidden || (pausedForMs != null && pausedForMs >= RESUME_RELOAD_PAUSE_MS));
+
         this.generation++;
         var generation = this.generation;
         this.intent = 'playing';
         this.status = 'loading';
-        this._lastProgressAt = this._now();
-        this._lastProgressPosition = isFiniteNumber(this.audio.currentTime)
-            ? this.audio.currentTime
-            : 0;
+        this._pausedAt = null;
+        this._lastProgressAt = now;
+        this._lastProgressPosition = resumePosition;
+        this._resumeCheck = {
+            deadline: now + RESUME_CHECK_MS,
+            baselinePosition: resumePosition,
+            recoveries: 0
+        };
 
         if (wasEnded) {
             var startAt = Math.max(0, Number(this._getStartOffset(entry)) || 0);
             this._pendingSeek = startAt > 0 ? startAt : null;
+            this._resumeCheck.baselinePosition = startAt;
             try { this.audio.currentTime = clampSeekTarget(startAt, this.audio.duration); } catch (e) { /* ignore */ }
         }
         if (!this.audio.src && entry.url) {
             this.audio.src = entry.url;
+        } else if (reloadBeforeResume) {
+            this._pendingSeek = resumePosition > 0 ? resumePosition : this._pendingSeek;
+            try {
+                if (typeof this.audio.load === 'function') this.audio.load();
+            } catch (e) { /* ignore */ }
+            if (resumePosition > 0) {
+                try {
+                    this.audio.currentTime = clampSeekTarget(resumePosition, this.audio.duration);
+                } catch (e) { /* pendingSeek applies on loadedmetadata */ }
+            }
         }
 
         /* Synchronous play() inside the user gesture / lock-screen handler. */
@@ -452,6 +503,10 @@
 
     PlaybackEngine.prototype.pause = function () {
         if (!this.currentEntry) return false;
+        if (this._pausedAt == null || this._isActivelyPlaying()) {
+            this._pausedAt = this._now();
+        }
+        this._resumeCheck = null;
         this.generation++;
         this.intent = 'paused';
         if (this.status !== 'ended') this.status = 'paused';
@@ -467,6 +522,8 @@
 
     PlaybackEngine.prototype.stop = function (opts) {
         opts = opts || {};
+        this._pausedAt = this._now();
+        this._resumeCheck = null;
         this.generation++;
         this.intent = 'idle';
         this.status = 'idle';
@@ -582,6 +639,8 @@
     };
 
     PlaybackEngine.prototype._finishQueue = function () {
+        this._pausedAt = this._now();
+        this._resumeCheck = null;
         this.generation++;
         this.intent = 'paused';
         this.status = 'ended';
@@ -615,6 +674,10 @@
         }
         this._lastProgressAt = this._now();
         this._lastProgressPosition = target;
+        if (this._resumeCheck) {
+            this._resumeCheck.baselinePosition = target;
+            this._resumeCheck.deadline = this._now() + RESUME_CHECK_MS;
+        }
         if (this.status === 'ended' && (!isFiniteNumber(duration) || target < duration)) {
             this.status = 'paused';
             this.intent = 'paused';
@@ -819,6 +882,46 @@
             return false;
         }
         if (!this.currentEntry || this.audio.ended) return false;
+        // Early resume recovery: shortly after a resume, no `playing`
+        // event and no position progress means the element is likely in
+        // the silent/frozen state. Reload once, preserving position,
+        // instead of waiting for the full stall timeout. Very low
+        // readyState is treated as ordinary slow buffering and left to
+        // the normal stall handling below.
+        if (this._resumeCheck && now >= this._resumeCheck.deadline) {
+            var positionNow = isFiniteNumber(this.audio.currentTime)
+                ? this.audio.currentTime
+                : this._resumeCheck.baselinePosition;
+            if (positionNow > this._resumeCheck.baselinePosition + 0.25) {
+                this._resumeCheck = null;
+            } else if (this.audio.readyState >= 2 &&
+                this._resumeCheck.recoveries < MAX_RESUME_RECOVERIES) {
+                this._resumeCheck.recoveries++;
+                this._resumeCheck.deadline = now + RESUME_CHECK_MS;
+                this._resumeCheck.baselinePosition = positionNow;
+                this.generation++;
+                var resumeGeneration = this.generation;
+                this._pendingSeek = positionNow > 0 ? positionNow : this._pendingSeek;
+                this._lastProgressAt = now;
+                this._lastProgressPosition = positionNow;
+                this.status = 'loading';
+                try {
+                    if (typeof this.audio.load === 'function') this.audio.load();
+                } catch (e) { /* ignore */ }
+                if (positionNow > 0) {
+                    try {
+                        this.audio.currentTime = clampSeekTarget(positionNow, this.audio.duration);
+                    } catch (e) { /* pendingSeek applies on loadedmetadata */ }
+                }
+                this._callPlay(resumeGeneration);
+                this._syncPlaybackState();
+                this._emit('state', { resumeRecovery: this._resumeCheck.recoveries });
+                return true;
+            } else if (this._resumeCheck.recoveries >= MAX_RESUME_RECOVERIES) {
+                // Give up the early check; the stall watchdog still applies.
+                this._resumeCheck = null;
+            }
+        }
         // A frozen position is a stall even when readyState looks healthy:
         // that is exactly the "shows playing but silent" failure mode.
         if (now - this._lastProgressAt < STALL_TIMEOUT_MS) return false;
@@ -835,6 +938,11 @@
             try {
                 if (typeof this.audio.load === 'function') this.audio.load();
             } catch (e) { /* ignore */ }
+            if (position > 0) {
+                try {
+                    this.audio.currentTime = clampSeekTarget(position, this.audio.duration);
+                } catch (e) { /* pendingSeek applies on loadedmetadata */ }
+            }
             this._callPlay(generation);
             this._syncPlaybackState();
             this._emit('state', { stallRecovery: this._stallRecoveries });
@@ -881,6 +989,11 @@
             try {
                 if (typeof this.audio.load === 'function') this.audio.load();
             } catch (e) { /* ignore */ }
+            if (position > 0) {
+                try {
+                    this.audio.currentTime = clampSeekTarget(position, this.audio.duration);
+                } catch (e) { /* pendingSeek applies on loadedmetadata */ }
+            }
             /* Same URL, no cache-buster: range/cache behaviour is preserved. */
             this._callPlay(retryGeneration);
             this._syncPlaybackState();
@@ -944,6 +1057,8 @@
         this._consecutiveFailures = 0;
         this._retryCount = 0;
         this._stallRecoveries = 0;
+        this._pausedAt = null;
+        this._resumeCheck = null;
         this._lastProgressAt = this._now();
         this._lastProgressPosition = isFiniteNumber(this.audio.currentTime)
             ? this.audio.currentTime
@@ -962,6 +1077,8 @@
         if (this._pendingPlayGeneration === this.generation) return;
         if (this.audio.ended) return;
         /* External interruption (call, another app, OS): reflect reality. */
+        this._pausedAt = this._now();
+        this._resumeCheck = null;
         this.generation++;
         this.intent = 'paused';
         this.status = 'paused';

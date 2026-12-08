@@ -317,46 +317,166 @@ test('createPlaylist defaults match stored shape', () => {
 
 /* -------------------------------------------------------------- share */
 
-test('share encode/decode round-trip with Japanese text (v2)', () => {
+async function assertShareError(code, promise) {
+    await assert.rejects(promise, (error) => {
+        assert.equal(error.code, code);
+        return true;
+    });
+}
+
+test('share v3 round-trip preserves name, order, duplicates, vocals and settings', async () => {
     const playlist = {
         ...core.createPlaylist({ id: 'p1', name: 'お気に入り♪' }),
-        songIds: ['1', '2'],
         tracks: [
-            { songId: '1', vocalKey: 'v1_vs' },
-            { songId: '2', vocalKey: 'v2_sekai' }
+            { songId: '1', vocalKey: 'vs_0001_01' },
+            { songId: '650', vocalKey: 'se_0650_02' },
+            { songId: '1', vocalKey: 'vs_0001_01' },
+            { songId: 'abc', vocalKey: 'x_abc_000abc\0y' }
         ],
         searchTerm: 'てる',
-        activeTag: ['idol'],
-        selectedChars: ['game_1']
+        searchOperator: 'or',
+        publishedFrom: '2020-09-30',
+        publishedTo: 'not-a-date',
+        activeTag: ['idol', 'unknown-tag'],
+        activeWritten: 'newly',
+        selectedChars: ['game_1', 'outside_9', 'custom_3'],
+        sortKey: 'level',
+        sortOrder: 'asc',
+        sortDiff: 'master',
+        shuffle: true,
+        repeatMode: 'all'
     };
-    const code = core.encodePlaylistForSharing(playlist);
-    const payload = core.decodePlaylistShareCode(code);
+    const code = await core.encodePlaylistForSharing(playlist);
+    assert.ok(code.startsWith('SMP3'));
+    assert.match(code, /^SMP3[A-Za-z0-9_-]+$/);
+    const payload = await core.decodePlaylistShareCode(code);
     assert.equal(payload.format, 'sekai-music-playlist');
-    assert.equal(payload.version, 2);
+    assert.equal(payload.version, 3);
     assert.equal(payload.playlist.name, 'お気に入り♪');
     assert.deepEqual(payload.playlist.tracks, playlist.tracks);
+    assert.deepEqual(payload.playlist.songIds, ['1', '650', 'abc']);
     assert.equal(payload.playlist.id, undefined);
+    for (const key of ['searchTerm', 'searchOperator', 'publishedFrom', 'publishedTo',
+        'activeTag', 'activeWritten', 'selectedChars', 'sortKey', 'sortOrder',
+        'sortDiff', 'shuffle', 'repeatMode']) {
+        assert.deepEqual(payload.playlist[key], playlist[key], key);
+    }
     // Whitespace in pasted codes is ignored.
-    assert.equal(core.decodePlaylistShareCode(' ' + code.slice(0, 8) + '\n' + code.slice(8))
-        .playlist.name, 'お気に入り♪');
-    assert.equal(core.encodePlaylistForSharing({ ...playlist, default: true }), '');
+    assert.equal((await core.decodePlaylistShareCode(
+        ' ' + code.slice(0, 8) + '\n' + code.slice(8))).playlist.name, 'お気に入り♪');
+    assert.equal(await core.encodePlaylistForSharing({ ...playlist, default: true }), '');
 });
 
-test('share decode accepts v1 and rejects unsupported payloads', () => {
+test('share v3 compresses a 100-track playlist and falls back without CompressionStream', async () => {
+    let seed = 42;
+    const rnd = () => {
+        seed = (seed * 1103515245 + 12345) % 2147483648;
+        return seed / 2147483648;
+    };
+    const tracks = [];
+    const seen = new Set();
+    while (tracks.length < 100) {
+        const id = 1 + Math.floor(rnd() * 650);
+        const vocalKey = `${['vs', 'se', 'an'][Math.floor(rnd() * 3)]}_` +
+            `${String(id).padStart(4, '0')}_0${1 + Math.floor(rnd() * 3)}`;
+        if (seen.has(id + vocalKey)) continue;
+        seen.add(id + vocalKey);
+        tracks.push({ songId: String(id), vocalKey });
+    }
+    const playlist = {
+        ...core.createPlaylist({ id: 'p', name: 'お気に入り再生リスト' }),
+        tracks
+    };
+    const code = await core.encodePlaylistForSharing(playlist);
+    // The old v2 JSON+base64 form was ~6,636 chars for this shape.
+    assert.ok(code.length < 600, `expected compact code, got ${code.length}`);
+    assert.deepEqual((await core.decodePlaylistShareCode(code)).playlist.tracks, tracks);
+
+    // Raw fallback: no CompressionStream at encode time, and the resulting
+    // code decodes even without DecompressionStream.
+    const rawCode = await core.encodePlaylistForSharing(playlist, { compressionStream: null });
+    assert.deepEqual(
+        (await core.decodePlaylistShareCode(rawCode, { decompressionStream: null }))
+            .playlist.tracks,
+        tracks);
+    // A compressed code on a browser without DecompressionStream is a
+    // distinct, explainable error.
+    await assertShareError('unsupported-environment',
+        core.decodePlaylistShareCode(code, { decompressionStream: null }));
+});
+
+test('share decode distinguishes truncated, corrupt, format and invalid codes', async () => {
+    const playlist = {
+        ...core.createPlaylist({ id: 'p', name: 'テスト再生リスト' }),
+        tracks: Array.from({ length: 30 }, (_, i) => ({
+            songId: String(i + 1),
+            vocalKey: `vs_${String(i + 1).padStart(4, '0')}_01`
+        }))
+    };
+    const code = await core.encodePlaylistForSharing(playlist);
+
+    // Truncation at several positions.
+    for (const cut of [4, 8, 12, Math.floor(code.length / 2), code.length - 1]) {
+        await assertShareError('truncated',
+            core.decodePlaylistShareCode(code.slice(0, cut)));
+    }
+    // One altered character in the middle: checksum mismatch.
+    const mid = Math.floor(code.length / 2);
+    const altered = code.slice(0, mid) +
+        (code[mid] === 'A' ? 'B' : 'A') + code.slice(mid + 1);
+    await assertShareError('corrupt', core.decodePlaylistShareCode(altered));
+    // Extra trailing character.
+    await assertShareError('corrupt', core.decodePlaylistShareCode(code + 'A'));
+    // Invalid character / not a share code / old formats.
+    await assertShareError('format', core.decodePlaylistShareCode(code.slice(0, 10) + '!'));
+    await assertShareError('format', core.decodePlaylistShareCode('hello'));
+    await assertShareError('format', core.decodePlaylistShareCode(''));
     const v1 = core.utf8ToBase64(JSON.stringify({
-        format: 'sekai-music-playlist',
-        version: 1,
+        format: 'sekai-music-playlist', version: 1,
         playlist: { name: '旧形式', songIds: ['1', '2'] }
     }));
-    const payload = core.decodePlaylistShareCode(v1);
-    assert.equal(payload.version, 1);
-    assert.deepEqual(payload.playlist.songIds, ['1', '2']);
+    await assertShareError('format', core.decodePlaylistShareCode(v1));
+    const v2 = core.utf8ToBase64(JSON.stringify({
+        format: 'sekai-music-playlist', version: 2,
+        playlist: { name: '旧形式', songIds: ['1'], tracks: [{ songId: '1', vocalKey: 'v1' }] }
+    }));
+    await assertShareError('format', core.decodePlaylistShareCode(v2));
+    await assertShareError('unsupported-version',
+        core.decodePlaylistShareCode('SMP4' + code.slice(4)));
 
-    assert.throws(() => core.decodePlaylistShareCode(core.utf8ToBase64(JSON.stringify({
-        format: 'sekai-music-playlist', version: 3, playlist: {}
-    }))));
-    assert.throws(() => core.decodePlaylistShareCode(core.utf8ToBase64('{"x":1}')));
-    assert.throws(() => core.decodePlaylistShareCode('!!!not-base64!!!'));
+    // Structurally valid frame + checksum, but semantically invalid values
+    // (track references a vocal template that does not exist).
+    const plain = Uint8Array.from([3, 0, 0, 0, 1, 3, 5]);
+    const header = Uint8Array.from([0, plain.length]);
+    const crcInput = Uint8Array.from([...header, ...plain]);
+    let crc = 0xFFFFFFFF;
+    for (const byte of crcInput) {
+        crc ^= byte;
+        for (let k = 0; k < 8; k++) {
+            crc = (crc & 1) ? (0xEDB88320 ^ (crc >>> 1)) : (crc >>> 1);
+        }
+    }
+    crc = (crc ^ 0xFFFFFFFF) >>> 0;
+    const frame = Uint8Array.from([
+        ...header,
+        (crc >>> 24) & 0xFF, (crc >>> 16) & 0xFF, (crc >>> 8) & 0xFF, crc & 0xFF,
+        ...plain
+    ]);
+    const invalidCode = 'SMP3' + Buffer.from(frame).toString('base64url');
+    await assertShareError('invalid', core.decodePlaylistShareCode(invalidCode));
+});
+
+test('share encode keeps legacy songIds-only playlists importable', async () => {
+    const code = await core.encodePlaylistForSharing({
+        ...core.createPlaylist({ id: 'p', name: '旧データ' }),
+        songIds: ['2', '1', '2'],
+        tracks: []
+    });
+    const payload = await core.decodePlaylistShareCode(code);
+    assert.deepEqual(payload.playlist.tracks, [
+        { songId: '2', vocalKey: '' },
+        { songId: '1', vocalKey: '' }
+    ]);
 });
 
 /* ------------------------------------------------------------- speech */

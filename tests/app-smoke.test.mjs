@@ -395,13 +395,13 @@ async function bootApp({ storageSeed = {}, fixtures = makeFixtures() } = {}) {
 
     const spoken = [];
     const speechSynthesis = {
-        speaking: false, pending: false, paused: false,
+        speaking: false, pending: false, paused: false, cancelCalls: 0,
         speak(utterance) {
             spoken.push(utterance);
             this.speaking = true;
             queueMicrotask(() => utterance.onstart && utterance.onstart());
         },
-        cancel() { this.speaking = false; this.pending = false; },
+        cancel() { this.cancelCalls++; this.speaking = false; this.pending = false; },
         resume() { this.paused = false; },
         getVoices: () => [{ lang: 'ja-JP', name: 'Kyoko', default: true }],
         addEventListener() {}
@@ -429,6 +429,7 @@ async function bootApp({ storageSeed = {}, fixtures = makeFixtures() } = {}) {
         setInterval: (fn, ms, ...args) => { const t = setInterval(fn, ms, ...args); t.unref(); return t; },
         clearInterval,
         queueMicrotask, performance, URL, TextEncoder, TextDecoder,
+        CompressionStream, DecompressionStream,
         atob, btoa, crypto: globalThis.crypto,
         document, localStorage, speechSynthesis, HTMLElement: FakeElement,
         SpeechSynthesisUtterance: FakeUtterance,
@@ -469,7 +470,7 @@ async function bootApp({ storageSeed = {}, fixtures = makeFixtures() } = {}) {
     await tick(10);
 
     return {
-        sandbox, document, storage, spoken, observers, tick,
+        sandbox, document, storage, spoken, observers, tick, speechSynthesis,
         byId: (id) => document.getElementById(id),
         dispatchDocument: (type, event = {}) => {
             (documentListeners[type] || []).forEach(handler => handler({
@@ -538,6 +539,17 @@ test('smoke: detail modal selection, playback, speech start, pause/resume', asyn
     app.byId('mini-play-pause-btn').click();
     await app.tick();
     assert.equal(audio.paused, true);
+    // The active announcement is cancelled on pause...
+    assert.equal(app.speechSynthesis.cancelCalls, 1);
+    app.byId('mini-play-pause-btn').click();
+    await app.tick();
+    assert.equal(audio.paused, false);
+    app.byId('mini-play-pause-btn').click();
+    await app.tick();
+    assert.equal(audio.paused, true);
+    // ...but pausing again with nothing speaking must not call cancel()
+    // on the shared audio session.
+    assert.equal(app.speechSynthesis.cancelCalls, 1);
     app.byId('mini-play-pause-btn').click();
     await app.tick();
     assert.equal(audio.paused, false);
@@ -585,7 +597,7 @@ test('smoke: settings Escape returns to list with controls restored', async () =
     assert.equal(app.byId('list-only-controls').style.display, 'flex');
 });
 
-test('smoke: playlist create/save and share v1 import', async () => {
+test('smoke: playlist create/save and share v3 import', async () => {
     const app = await bootApp();
     app.byId('menu-view-player').click();
     app.byId('playlist-create-btn').click();
@@ -601,17 +613,66 @@ test('smoke: playlist create/save and share v1 import', async () => {
     assert.ok(created);
     assert.equal(created.tracks.length, 1);
 
-    // Import a v1 share code.
+    // Import a v3 share code.
     const core = app.sandbox.window.AppCore;
-    const v1 = core.utf8ToBase64(JSON.stringify({
+    const code = await core.encodePlaylistForSharing({
+        ...core.createPlaylist({ id: 'share-src', name: '共有リスト' }),
+        tracks: [
+            { songId: '1', vocalKey: 'v1_vs' },
+            { songId: '2', vocalKey: 'v2_sekai' }
+        ]
+    });
+    assert.ok(code.startsWith('SMP3'));
+    app.byId('playlist-import-btn').click();
+    app.byId('playlist-share-textarea').value = code;
+    app.byId('playlist-share-import').click();
+    await app.tick();
+    const after = JSON.parse(app.storage.get('sekaiMusicPlaylists_v1'));
+    const imported = after.find(p => p.name === '共有リスト');
+    assert.ok(imported);
+    assert.deepEqual(imported.tracks, [
+        { songId: '1', vocalKey: 'v1_vs' },
+        { songId: '2', vocalKey: 'v2_sekai' }
+    ]);
+});
+
+test('smoke: truncated/corrupt/old share codes notify and import nothing', async () => {
+    const app = await bootApp();
+    const core = app.sandbox.window.AppCore;
+    const code = await core.encodePlaylistForSharing({
+        ...core.createPlaylist({ id: 'share-src', name: '共有リスト' }),
+        tracks: Array.from({ length: 20 }, (_, i) => ({
+            songId: String(i + 1),
+            vocalKey: `v${i + 1}_sekai`
+        }))
+    });
+    app.byId('menu-view-player').click();
+    app.byId('playlist-import-btn').click();
+    const before = app.storage.get('sekaiMusicPlaylists_v1');
+    const textarea = app.byId('playlist-share-textarea');
+    const toast = () => app.byId('app-toast').textContent;
+
+    textarea.value = code.slice(0, Math.floor(code.length / 2));
+    app.byId('playlist-share-import').click();
+    await app.tick();
+    assert.match(toast(), /途中で切れている/);
+    assert.equal(app.storage.get('sekaiMusicPlaylists_v1'), before);
+
+    const mid = Math.floor(code.length / 2);
+    textarea.value = code.slice(0, mid) + (code[mid] === 'A' ? 'B' : 'A') + code.slice(mid + 1);
+    app.byId('playlist-share-import').click();
+    await app.tick();
+    assert.match(toast(), /破損している/);
+    assert.equal(app.storage.get('sekaiMusicPlaylists_v1'), before);
+
+    textarea.value = core.utf8ToBase64(JSON.stringify({
         format: 'sekai-music-playlist', version: 1,
         playlist: { name: '旧共有', songIds: ['1', '2'] }
     }));
-    app.byId('playlist-import-btn').click();
-    app.byId('playlist-share-textarea').value = v1;
     app.byId('playlist-share-import').click();
-    const after = JSON.parse(app.storage.get('sekaiMusicPlaylists_v1'));
-    assert.ok(after.some(p => p.name === '旧共有' && p.tracks.length === 2));
+    await app.tick();
+    assert.match(toast(), /旧形式/);
+    assert.equal(app.storage.get('sekaiMusicPlaylists_v1'), before);
 });
 
 test('smoke: legacy storage migrates and playback state restores paused', async () => {
