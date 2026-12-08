@@ -1991,7 +1991,13 @@ body::before {
     top: -20px;
     z-index: 3;
     padding: 10px 0;
-    background: rgba(252, 253, 255, 0.94);
+    /* Fully opaque (tinted gradient keeps the glass feel): at 0.94 the
+       song titles scrolling underneath ghosted through around the
+       search row and count badge. The offset shadow paints over the
+       14px flex gap below the toolbar so titles cannot peek through
+       that strip either. No backdrop-filter, per the heat fix. */
+    background: linear-gradient(180deg, #fdfdff, #f2f7ff);
+    box-shadow: 0 14px 0 #f2f7ff, 0 16px 16px -16px rgba(90, 110, 190, 0.35);
 }
 .playlist-picker-search {
     min-height: 48px;
@@ -2076,7 +2082,14 @@ body::before {
     bottom: -22px;
     z-index: 3;
     padding: 12px 0 2px;
-    background: rgba(252, 253, 255, 0.94);
+    /* Opaque like the toolbar, with the offset shadow covering the
+       flex gap above the bar so list rows do not ghost through. */
+    background: linear-gradient(0deg, #fdfdff, #f2f7ff);
+    box-shadow: 0 -14px 0 #f2f7ff, 0 -16px 16px -16px rgba(90, 110, 190, 0.35);
+}
+/* Keep the last picker rows clear of the sticky footer at full scroll. */
+.playlist-picker-list {
+    padding-bottom: 28px;
 }
 .playlist-picker-footer button,
 .playlist-share-footer button {
@@ -2390,4 +2403,244 @@ body::before {
 .playlist-selection-summary strong {
     flex-shrink: 0;
     white-space: nowrap;
+}
+
+/* --------------------------------- picker browse redesign + player bottom */
+/* Picker: browse by category / unit / character / sort with the shared
+   filter engine; selection lives in a tray above the list so it stays
+   visible while browsing. Chips are plain tinted surfaces (no
+   backdrop-filter) to keep the heat fix intact. */
+.playlist-picker-filters {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px;
+    border-radius: 18px;
+    border: 1px solid rgba(255, 255, 255, 0.8);
+    background: linear-gradient(165deg, rgba(224, 250, 255, 0.7), rgba(255, 255, 255, 0.85) 50%, rgba(252, 231, 243, 0.6));
+}
+.playlist-picker-filter-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+.playlist-picker-filter-label {
+    flex: 0 0 76px;
+    font-size: 12px;
+    font-weight: 800;
+    color: var(--text-sub);
+    text-align: left;
+}
+.playlist-picker-chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+}
+.playlist-picker-char-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: thin;
+}
+.playlist-picker-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    min-height: 34px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(105, 120, 180, 0.3);
+    background: rgba(255, 255, 255, 0.85);
+    color: var(--text-main);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.playlist-picker-chip img {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+.playlist-picker-chip.active {
+    background: var(--gradient-accent);
+    border-color: transparent;
+    color: #fff;
+}
+.playlist-picker-sort-row select {
+    min-height: 38px;
+    border-radius: 10px;
+    border: 1px solid rgba(105, 120, 180, 0.3);
+    background: rgba(255, 255, 255, 0.9);
+    font: inherit;
+    font-size: 13px;
+    padding: 6px 8px;
+}
+.playlist-picker-sort-order {
+    overflow: hidden;
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    border: 1px solid rgba(105, 120, 180, 0.3);
+    background: rgba(255, 255, 255, 0.9);
+    cursor: pointer;
+}
+.playlist-picker-result-count {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text-sub);
+    white-space: nowrap;
+}
+.playlist-picker-filter-clear,
+.playlist-picker-clear-all {
+    margin-left: auto;
+    border: none;
+    background: transparent;
+    color: #0b7f96;
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.playlist-selection-summary {
+    display: block;
+}
+.playlist-selection-summary-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.playlist-picker-selected-tray {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+}
+.playlist-picker-tray-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    padding: 5px 6px 5px 12px;
+    border-radius: 999px;
+    background: rgba(124, 108, 240, 0.14);
+    color: var(--text-main);
+    font-size: 12.5px;
+    font-weight: 700;
+}
+.playlist-picker-tray-chip > span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.playlist-picker-tray-chip button {
+    flex: 0 0 auto;
+    width: 22px;
+    height: 22px;
+    border: none;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.85);
+    color: var(--text-sub);
+    font: inherit;
+    cursor: pointer;
+    line-height: 1;
+}
+.playlist-picker-tray-empty,
+.playlist-picker-tray-more {
+    font-size: 12.5px;
+    color: var(--text-sub);
+}
+@media (max-width: 560px) {
+    .playlist-picker-filter-label {
+        flex-basis: 76px;
+        font-size: 11.5px;
+        white-space: nowrap;
+    }
+    .playlist-picker-filter-row {
+        align-items: flex-start;
+    }
+    .playlist-picker-sort-row {
+        flex-wrap: wrap;
+        align-items: center;
+    }
+}
+
+/* Player: hero on top, lyrics / playlist as two panels below it
+   (mock player-bottom), tab-switched on mobile. */
+.player-layout {
+    flex-direction: column;
+    gap: 22px;
+}
+.player-main-sticky {
+    position: static;
+    flex: 0 0 auto;
+    width: 100%;
+}
+.player-main {
+    max-width: 760px;
+    margin: 0 auto;
+}
+.player-bottom {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    gap: 22px;
+    align-items: start;
+    width: 100%;
+}
+.player-bottom:has(#p-lyrics-panel[hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+}
+.player-bottom .player-playlist {
+    width: auto;
+    min-width: 0;
+}
+.player-bottom-tabs {
+    display: none;
+}
+@media (max-width: 860px) {
+    .player-bottom {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .player-bottom-tabs {
+        display: flex;
+        width: 100%;
+        gap: 6px;
+        padding: 4px;
+        border-radius: 12px;
+        background: rgba(105, 120, 180, 0.12);
+    }
+    .player-bottom-tabs button {
+        flex: 1;
+        min-height: 40px;
+        border: none;
+        border-radius: 9px;
+        background: transparent;
+        color: var(--text-sub);
+        font: inherit;
+        font-size: 13px;
+        font-weight: 800;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+    .player-bottom-tabs button.active {
+        background: #fff;
+        color: var(--text-main);
+        box-shadow: var(--shadow-sm);
+    }
+    .player-bottom[data-tab="lyrics"] .player-playlist {
+        display: none;
+    }
+    .player-bottom[data-tab="queue"] #p-lyrics-panel {
+        display: none;
+    }
 }
