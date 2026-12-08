@@ -3342,6 +3342,7 @@
                 selectBtn.addEventListener('click', () => {
                     activePlaylistId = playlist.id;
                     showActivePlaylistView();
+                    window.scrollTo({ top: 0, behavior: 'auto' });
                 });
                 actions.appendChild(selectBtn);
 
@@ -5311,7 +5312,6 @@
                 uiRef('p-filter-panel').classList.remove('show');
                 if (view === 'home') {
                     renderHome();
-                    window.scrollTo({ top: 0, behavior: 'auto' });
                 } else if (view === 'list') {
                     syncDraftFromActive(listFilter);
                     syncFilterPanelUI(listFilter);
@@ -5322,8 +5322,12 @@
                 } else {
                     updateSpeechSettingsUI();
                     updateListenStatsSummary();
-                    window.scrollTo({ top: 0, behavior: 'auto' });
                 }
+                // All views share the window scroll position and none of
+                // them kept its own, so a scrolled-down home used to open
+                // the library with its heading/search already scrolled
+                // away. Start every view at the top, uniformly.
+                window.scrollTo({ top: 0, behavior: 'auto' });
                 updateMiniPlayerVisibility();
                 syncMenuActive(view);
                 if (view !== 'home') stopRecommendCarousel();
@@ -5568,7 +5572,10 @@
 
             document.getElementById('playlist-create-btn').addEventListener('click', () => openPlaylistPicker('create'));
             document.getElementById('playlist-import-btn').addEventListener('click', () => openPlaylistShareModal('import'));
-            document.getElementById('playlist-back-btn').addEventListener('click', showPlaylistSelectionView);
+            document.getElementById('playlist-back-btn').addEventListener('click', () => {
+                showPlaylistSelectionView();
+                window.scrollTo({ top: 0, behavior: 'auto' });
+            });
             document.getElementById('playlist-picker-close').addEventListener('click', closePlaylistPicker);
             document.getElementById('playlist-picker-cancel').addEventListener('click', closePlaylistPicker);
             document.getElementById('playlist-picker-save').addEventListener('click', savePlaylistPicker);
