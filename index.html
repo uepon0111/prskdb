@@ -1879,7 +1879,7 @@
         }
 
     </style>
-    <link rel="stylesheet" href="./css/redesign.css?v=15">
+    <link rel="stylesheet" href="./css/redesign.css?v=16">
 </head>
 <body>
 
@@ -2244,7 +2244,7 @@
                 <div class="settings-detail-action">
                     <div>
                         <strong>視聴履歴の集計</strong>
-                        <small id="listen-stats-summary">よく聴くユニット・キャラクターをこのブラウザ内でのみ集計します。</small>
+                        <small id="listen-stats-summary">よく聴くユニット・キャラクター・作詞作曲編曲者をこのブラウザ内でのみ集計します。</small>
                     </div>
                     <button type="button" class="secondary-btn" id="reset-listen-stats">
                         <span class="material-icons-round">restart_alt</span>
@@ -2399,8 +2399,12 @@
                     <div class="search-bar playlist-picker-search">
                         <span class="material-icons-round">search</span>
                         <input type="text" id="playlist-picker-search-input" placeholder="タイトル、読み方、クリエイターで検索">
+                        <button type="button" class="playlist-picker-search-clear" id="playlist-picker-search-clear" aria-label="検索をクリア" hidden>
+                            <span class="material-icons-round">close</span>
+                        </button>
                     </div>
-                    <span id="playlist-picker-count" class="playlist-picker-count">0曲選択</span>
+                    <button type="button" class="playlist-picker-selected-only" id="playlist-picker-selected-only" aria-pressed="false">選択中のみ</button>
+                    <span id="playlist-picker-count" class="playlist-picker-count" aria-live="polite">0曲選択</span>
                 </div>
                 <div class="playlist-selection-summary">
                     <span>選択したボーカルをこの再生リストの再生対象にします。同じ曲でもボーカルごとに別項目として登録できます。</span>
@@ -2455,10 +2459,10 @@
 
     <div id="app-toast" class="app-toast" role="status" aria-live="polite"></div>
 
-    <script src="./js/app-core.js?v=15"></script>
-    <script src="./js/playback-engine.js?v=15"></script>
-    <script src="./js/lyrics.js?v=15"></script>
-    <script src="./js/recommendations.js?v=15"></script>
+    <script src="./js/app-core.js?v=16"></script>
+    <script src="./js/playback-engine.js?v=16"></script>
+    <script src="./js/lyrics.js?v=16"></script>
+    <script src="./js/recommendations.js?v=16"></script>
     <script>
         const DB_BASE = 'https://sekai-world.github.io/sekai-master-db-diff';
         const ASSET_BASE = 'https://storage.sekai.best/sekai-jp-assets';
@@ -2728,6 +2732,7 @@
         let playlistPickerTargetId = null;
         let playlistPickerSelectedIds = new Set();
         let playlistPickerSearchTerm = '';
+        let playlistPickerSelectedOnly = false;
         let playlistPickerReturnView = 'selection';
         let playlistShareMode = 'import';
         let playlistShareExportPromise = null;
@@ -3482,6 +3487,8 @@
             playlistPickerTargetId = targetId;
             playlistPickerReturnView = returnView === 'active' ? 'active' : 'selection';
             playlistPickerSearchTerm = '';
+            playlistPickerSelectedOnly = false;
+            syncPlaylistPickerToolbar();
             const target = targetId ? playlists.find(p => p.id === targetId) : null;
             if (mode === 'create') {
                 title.textContent = '新規再生リスト';
@@ -3515,6 +3522,17 @@
             updatePlaylistPickerCounts();
         }
 
+        function syncPlaylistPickerToolbar() {
+            const clearBtn = document.getElementById('playlist-picker-search-clear');
+            if (clearBtn) clearBtn.hidden = !playlistPickerSearchTerm;
+            const selectedOnlyBtn = document.getElementById('playlist-picker-selected-only');
+            if (selectedOnlyBtn) {
+                selectedOnlyBtn.setAttribute('aria-pressed',
+                    playlistPickerSelectedOnly ? 'true' : 'false');
+                selectedOnlyBtn.classList.toggle('active', playlistPickerSelectedOnly);
+            }
+        }
+
         function updatePlaylistPickerSongRow(row, m, mVocals) {
             if (!row) return;
             const selectedVocalCount = mVocals.reduce((count, v) =>
@@ -3528,6 +3546,17 @@
             row.querySelectorAll('[data-role="vocal-selection"]').forEach(input => {
                 input.checked = playlistPickerSelectedIds.has(input.dataset.trackKey || '');
             });
+            const badge = row.querySelector('[data-role="selected-badge"]');
+            if (badge) {
+                badge.hidden = selectedVocalCount === 0;
+                badge.textContent = selectedVocalCount > 0
+                    ? `選択中 ${selectedVocalCount}種` : '';
+            }
+            const songRow = row.querySelector('.playlist-picker-song-row');
+            if (songRow) {
+                songRow.setAttribute('aria-label',
+                    `${m.title}のボーカルを${selectedVocalCount === mVocals.length && mVocals.length > 0 ? 'すべて解除' : 'すべて選択'}`);
+            }
         }
 
         function createPlaylistPickerItem(m) {
@@ -3541,7 +3570,6 @@
 
             const songSelection = document.createElement('input');
             songSelection.type = 'checkbox';
-            songSelection.tabIndex = -1;
             songSelection.dataset.role = 'song-selection';
             songSelection.title = 'この曲のボーカルをすべて選択';
             songSelection.addEventListener('change', () => {
@@ -3570,8 +3598,26 @@
             const meta = document.createElement('div');
             meta.className = 'playlist-picker-item-meta';
             meta.textContent = `ID: ${m.id} ・ ボーカル ${mVocals.length}種`;
+            const badge = document.createElement('span');
+            badge.className = 'playlist-picker-selected-badge';
+            badge.dataset.role = 'selected-badge';
+            badge.hidden = true;
             text.append(title, meta);
-            songRow.append(songSelection, img, text);
+            songRow.append(songSelection, img, text, badge);
+            // The whole song row is the tap target: it toggles every
+            // vocal of the song (partial selection completes first).
+            songRow.addEventListener('click', (e) => {
+                if (e.target === songSelection) return;
+                const allSelected = mVocals.length > 0 && mVocals.every(v =>
+                    playlistPickerSelectedIds.has(makePlaylistTrackKey(m.id, v)));
+                mVocals.forEach(v => {
+                    const key = makePlaylistTrackKey(m.id, v.assetbundleName);
+                    if (allSelected) playlistPickerSelectedIds.delete(key);
+                    else playlistPickerSelectedIds.add(key);
+                });
+                updatePlaylistPickerSongRow(item, m, mVocals);
+                updatePlaylistPickerCounts();
+            });
             item.appendChild(songRow);
 
             if (mVocals.length > 0) {
@@ -3620,9 +3666,27 @@
             }
 
             const terms = normalizeSearchText(playlistPickerSearchTerm).split(/\s+/).filter(Boolean);
-            const visible = terms.length
+            let visible = terms.length
                 ? musics.filter(m => terms.every(term => m._searchText.includes(term)))
                 : musics;
+            if (playlistPickerSelectedOnly) {
+                const selectedSongIds = new Set();
+                playlistPickerSelectedIds.forEach(key => {
+                    const songId = parsePlaylistTrackKey(key)?.songId;
+                    if (songId) selectedSongIds.add(String(songId));
+                });
+                visible = visible.filter(m => selectedSongIds.has(String(m.id)));
+            }
+            if (visible.length === 0) {
+                disconnectProgressiveObserver(playlistPickerRenderState);
+                container.innerHTML = `<div class="playlist-picker-empty">${
+                    playlistPickerSelectedOnly && playlistPickerSelectedIds.size === 0
+                        ? 'まだ曲が選択されていません。'
+                        : '条件に合う曲がありません。検索を変更してください。'
+                }</div>`;
+                updatePlaylistPickerCounts();
+                return;
+            }
 
             renderProgressiveList(container, playlistPickerRenderState, visible,
                 PICKER_INITIAL_BATCH, PICKER_APPEND_BATCH,
@@ -3652,8 +3716,11 @@
                 if (songId) songIds.add(songId);
             });
             const count = songIds.size;
-            if (countEl) countEl.textContent = `${count}曲選択`;
-            if (selectedEl) selectedEl.textContent = `${count}曲`;
+            const itemCount = playlistPickerSelectedIds.size;
+            if (countEl) countEl.textContent = `${count}曲・${itemCount}項目選択`;
+            if (selectedEl) selectedEl.textContent = `${count}曲・${itemCount}項目`;
+            const saveBtn = document.getElementById('playlist-picker-save');
+            if (saveBtn) saveBtn.textContent = count > 0 ? `保存（${count}曲）` : '保存';
         }
 
         function getSelectedPlaylistTracks() {
@@ -4844,7 +4911,7 @@
             const total = listenStats ? listenStats.total : 0;
             el.textContent = total > 0
                 ? `これまでに${total}回分の視聴をこのブラウザ内で集計しています。`
-                : 'よく聴くユニット・キャラクターをこのブラウザ内でのみ集計します。';
+                : 'よく聴くユニット・キャラクター・作詞作曲編曲者をこのブラウザ内でのみ集計します。';
         }
 
         function resetListenStats() {
@@ -4868,7 +4935,8 @@
                         listenTracker.start({
                             musicId: entry.payload.music.id,
                             unit: musicUnitId(entry.payload.music),
-                            characters: vocalCharacterKeys(entry.payload.vocal)
+                            characters: vocalCharacterKeys(entry.payload.vocal),
+                            creators: entry.payload.music
                         });
                     } else {
                         listenTracker.reset();
@@ -4950,6 +5018,7 @@
                     id: music.id,
                     unit: musicUnitId(music),
                     characters: vocalCharacterKeys(vocal),
+                    creators: music,
                     publishedAt: music.publishedAt || 0,
                     music,
                     vocal
@@ -4959,36 +5028,25 @@
         }
 
         let recommendTransitionTimer = null;
+        let recommendCards = [];
+        let recommendDots = [];
 
-        function showRecommendSlide(index, options = {}) {
-            const container = uiRef('home-recommend');
-            if (!container || recommendItems.length === 0) return;
-            const previousIndex = recommendIndex;
-            recommendIndex = ((index % recommendItems.length) + recommendItems.length) %
-                recommendItems.length;
-            const direction = options.direction ||
-                (recommendIndex >= previousIndex ? 1 : -1);
-            const item = recommendItems[recommendIndex];
+        // All slides are built once (renderHomeRecommend) and stacked in
+        // one grid cell; switching only toggles classes. Rebuilding the
+        // card DOM on every auto-advance forced HTML parsing, image
+        // decode and a fresh blurred-backdrop paint in the same frame
+        // as the crossfade, and the card height changed with each
+        // title/meta length, shifting everything below it -- together
+        // that read as a one-frame hitch. Pre-rendered slides keep a
+        // constant height (the tallest slide) and the transition is
+        // opacity/transform only.
+        function buildRecommendCard(item) {
             const music = item.music;
             const vocalName = getVocalDisplayName(item.vocal);
             const credits = [music.lyricist, music.composer, music.arranger]
                 .filter(Boolean).join(' / ');
-            // Crossfade instead of swapping abruptly: the outgoing card
-            // stays stacked under the incoming one (same grid cell) and
-            // fades/slides out with opacity/transform only, so the jacket,
-            // its blurred backdrop and the text change smoothly without
-            // repainting large areas. Reduced-motion users get an instant
-            // swap, as before.
-            const reducedMotion = typeof window.matchMedia === 'function' &&
-                window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-            const outgoing = (!reducedMotion && !options.instant)
-                ? container.querySelector('.recommend-card:not(.recommend-leaving)')
-                : null;
-            if (!outgoing) container.innerHTML = '';
             const card = document.createElement('div');
-            card.className = 'home-card recommend-card' +
-                (outgoing ? ' recommend-entering' : '');
-            card.dataset.direction = String(direction);
+            card.className = 'home-card recommend-card';
             const slide = document.createElement('div');
             slide.className = 'recommend-slide';
             slide.innerHTML = `
@@ -5010,18 +5068,107 @@
                 openDetail(music);
             });
             card.appendChild(slide);
+            // Decode jackets up front (async, off the switch frame) so
+            // the crossfade never waits on image decode.
+            card.querySelectorAll('img').forEach(img => {
+                if (typeof img.decode === 'function') img.decode().catch(() => {});
+            });
+            return card;
+        }
+
+        function showRecommendSlide(index, options = {}) {
+            const container = uiRef('home-recommend');
+            if (!container || recommendItems.length === 0 || recommendCards.length === 0) return;
+            const previousIndex = recommendIndex;
+            recommendIndex = ((index % recommendItems.length) + recommendItems.length) %
+                recommendItems.length;
+            const direction = options.direction ||
+                (recommendIndex >= previousIndex ? 1 : -1);
+            const reducedMotion = typeof window.matchMedia === 'function' &&
+                window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            const animate = !reducedMotion && !options.instant &&
+                recommendIndex !== previousIndex;
+            container.dataset.direction = String(direction);
+            if (options.instant) {
+                container.classList.add('recommend-instant');
+                requestAnimationFrame(() => {
+                    requestAnimationFrame(() => {
+                        container.classList.remove('recommend-instant');
+                    });
+                });
+            }
+            recommendCards.forEach((card, i) => {
+                const isActive = i === recommendIndex;
+                const isLeaving = animate && i === previousIndex;
+                card.classList.toggle('recommend-entering', isActive && animate);
+                card.classList.toggle('recommend-leaving', isLeaving);
+                card.classList.toggle('is-active', isActive);
+                card.setAttribute('aria-hidden', isActive ? 'false' : 'true');
+                if ('inert' in card) card.inert = !isActive;
+            });
+            recommendDots.forEach((dot, i) => {
+                dot.classList.toggle('active', i === recommendIndex);
+                if (i === recommendIndex) dot.setAttribute('aria-current', 'true');
+                else dot.removeAttribute('aria-current');
+            });
+            if (recommendTransitionTimer !== null) {
+                clearTimeout(recommendTransitionTimer);
+                recommendTransitionTimer = null;
+            }
+            if (animate) {
+                recommendTransitionTimer = setTimeout(() => {
+                    recommendTransitionTimer = null;
+                    recommendCards.forEach(card => {
+                        card.classList.remove('recommend-entering', 'recommend-leaving');
+                    });
+                }, 700);
+            }
+        }
+
+        function renderHomeRecommend() {
+            const container = uiRef('home-recommend');
+            if (!container) return;
+            if (recommendTransitionTimer !== null) {
+                clearTimeout(recommendTransitionTimer);
+                recommendTransitionTimer = null;
+            }
+            recommendCards = [];
+            recommendDots = [];
+            if (!Rec || musics.length === 0) {
+                recommendItems = [];
+                container.innerHTML = '<div class="home-card home-empty">おすすめを表示できる曲がありません。</div>';
+                stopRecommendCarousel();
+                return;
+            }
+            recommendItems = Rec.selectRecommendations({
+                candidates: buildRecommendCandidates(),
+                stats: listenStats,
+                count: 5,
+                excludeIds: currentMusic ? [currentMusic.id] : []
+            });
+            recommendIndex = 0;
+            if (recommendItems.length === 0) {
+                container.innerHTML = '<div class="home-card home-empty">おすすめを表示できる曲がありません。</div>';
+                stopRecommendCarousel();
+                return;
+            }
+            container.innerHTML = '';
+            const stack = document.createElement('div');
+            stack.className = 'recommend-stack';
+            recommendCards = recommendItems.map(item => buildRecommendCard(item));
+            recommendCards.forEach(card => stack.appendChild(card));
+            container.appendChild(stack);
 
             if (recommendItems.length > 1) {
                 const controls = document.createElement('div');
                 controls.className = 'recommend-controls';
                 const dots = document.createElement('div');
                 dots.className = 'recommend-dots';
-                recommendItems.forEach((entry, i) => {
+                recommendDots = recommendItems.map((entry, i) => {
                     const dot = document.createElement('button');
                     dot.type = 'button';
-                    dot.className = `recommend-dot${i === recommendIndex ? ' active' : ''}`;
+                    dot.className = 'recommend-dot';
                     dot.setAttribute('aria-label', `おすすめ${i + 1}曲目: ${entry.music.title}`);
-                    if (i === recommendIndex) dot.setAttribute('aria-current', 'true');
                     dot.addEventListener('click', () => {
                         if (i !== recommendIndex) {
                             showRecommendSlide(i, { direction: i > recommendIndex ? 1 : -1 });
@@ -5029,6 +5176,7 @@
                         }
                     });
                     dots.appendChild(dot);
+                    return dot;
                 });
                 const nav = document.createElement('div');
                 nav.className = 'recommend-nav';
@@ -5052,73 +5200,20 @@
                 });
                 nav.append(prev, next);
                 controls.append(dots, nav);
-                card.appendChild(controls);
+                stack.appendChild(controls);
             }
 
             const pauseCarousel = () => { recommendPaused = true; };
             const resumeCarousel = () => { recommendPaused = false; };
-            card.addEventListener('mouseenter', pauseCarousel);
-            card.addEventListener('mouseleave', resumeCarousel);
-            card.addEventListener('focusin', pauseCarousel);
-            card.addEventListener('focusout', (e) => {
-                if (!card.contains(e.relatedTarget)) resumeCarousel();
-            });
-            card.addEventListener('pointerdown', pauseCarousel);
-            card.addEventListener('pointerup', resumeCarousel);
-            card.addEventListener('pointercancel', resumeCarousel);
-            card.addEventListener('touchstart', pauseCarousel, { passive: true });
-            card.addEventListener('touchend', resumeCarousel, { passive: true });
-            if (outgoing) {
-                outgoing.classList.add('recommend-leaving');
-                outgoing.dataset.direction = String(direction);
-                outgoing.setAttribute('aria-hidden', 'true');
-                if ('inert' in outgoing) outgoing.inert = true;
-                container.appendChild(card);
-                if (recommendTransitionTimer !== null) {
-                    clearTimeout(recommendTransitionTimer);
-                }
-                recommendTransitionTimer = setTimeout(() => {
-                    recommendTransitionTimer = null;
-                    container.querySelectorAll('.recommend-leaving')
-                        .forEach((el) => el.remove());
-                    card.classList.remove('recommend-entering');
-                }, 700);
-            } else {
-                container.appendChild(card);
-            }
-            // Warm the next jacket so the following crossfade never waits
-            // on the network (same URL the slide will use, low priority).
-            if (recommendItems.length > 1 && typeof Image === 'function') {
-                const nextItem = recommendItems[
-                    (recommendIndex + 1) % recommendItems.length];
-                const preload = new Image();
-                preload.fetchPriority = 'low';
-                preload.decoding = 'async';
-                preload.src = getJacketUrl(nextItem.music.id);
-            }
-        }
-
-        function renderHomeRecommend() {
-            const container = uiRef('home-recommend');
-            if (!container) return;
-            if (!Rec || musics.length === 0) {
-                recommendItems = [];
-                container.innerHTML = '<div class="home-card home-empty">おすすめを表示できる曲がありません。</div>';
-                stopRecommendCarousel();
-                return;
-            }
-            recommendItems = Rec.selectRecommendations({
-                candidates: buildRecommendCandidates(),
-                stats: listenStats,
-                count: 5,
-                excludeIds: currentMusic ? [currentMusic.id] : []
-            });
-            recommendIndex = 0;
-            if (recommendItems.length === 0) {
-                container.innerHTML = '<div class="home-card home-empty">おすすめを表示できる曲がありません。</div>';
-                stopRecommendCarousel();
-                return;
-            }
+            container.onmouseenter = pauseCarousel;
+            container.onmouseleave = resumeCarousel;
+            container.onfocusin = pauseCarousel;
+            container.onfocusout = (e) => {
+                if (!container.contains(e.relatedTarget)) resumeCarousel();
+            };
+            container.onpointerdown = pauseCarousel;
+            container.onpointerup = resumeCarousel;
+            container.onpointercancel = resumeCarousel;
             showRecommendSlide(0, { instant: true });
             startRecommendCarousel();
         }
@@ -5733,7 +5828,21 @@
             });
             document.getElementById('playlist-picker-search-input').addEventListener('input', (e) => {
                 playlistPickerSearchTerm = e.target.value.trim();
+                syncPlaylistPickerToolbar();
                 schedulePlaylistPickerSearchRender();
+            });
+            document.getElementById('playlist-picker-search-clear').addEventListener('click', () => {
+                const search = document.getElementById('playlist-picker-search-input');
+                if (search) search.value = '';
+                playlistPickerSearchTerm = '';
+                syncPlaylistPickerToolbar();
+                renderPlaylistPickerList();
+                if (search) search.focus();
+            });
+            document.getElementById('playlist-picker-selected-only').addEventListener('click', () => {
+                playlistPickerSelectedOnly = !playlistPickerSelectedOnly;
+                syncPlaylistPickerToolbar();
+                renderPlaylistPickerList();
             });
 
             const addSongsBtn = document.getElementById('player-add-songs-btn');

@@ -4,8 +4,9 @@
  * Listening statistics live only in the browser (localStorage). A track
  * counts as "listened" once the listener has actually heard at least
  * 30 seconds of it (or half of it, for shorter tracks). Recommendations
- * favour tracks matching the units / singing characters the listener
- * plays often, weighted toward tracks with fewer plays. The weighting is
+ * favour tracks matching the units / singing characters / creators
+ * (lyricist, composer, arranger) the listener plays often, weighted
+ * toward tracks with fewer plays. The weighting is
  * a gradient, not a cutoff: frequently played tracks can still appear
  * when their affinity is strong or candidates are scarce.
  */
@@ -44,6 +45,7 @@
             songs: {},
             units: {},
             chars: {},
+            creators: {},
             recent: []
         };
     }
@@ -67,6 +69,9 @@
         stats.total = sanitizeCount(raw.total);
         stats.units = normalizeCountMap(raw.units);
         stats.chars = normalizeCountMap(raw.chars);
+        // Older stored stats have no creator aggregation yet; they
+        // simply start accumulating it from the next counted listen.
+        stats.creators = normalizeCountMap(raw.creators);
         if (raw.songs && typeof raw.songs === 'object' && !Array.isArray(raw.songs)) {
             Object.keys(raw.songs).slice(0, MAX_SONG_ENTRIES).forEach(function (key) {
                 var cleanKey = sanitizeKey(key);
@@ -119,6 +124,38 @@
         return LISTEN_THRESHOLD_SECONDS;
     }
 
+
+    /*
+     * Creator names in the master data: joint credits are joined with
+     * 、 , / × & ＆ (e.g. "Giga、TeddyLoid", "八王子P / Giga"), while
+     * ・ is part of single names (ユリイ・カノン, シアン・キノ) and
+     * parentheses carry aliases (堀江晶太(kemu)), so neither is split.
+     * "-" is a placeholder for "no credit". The same person credited
+     * for several roles of one track counts once.
+     */
+    function creatorKeysOf(source) {
+        var names = [];
+        if (Array.isArray(source)) {
+            names = source;
+        } else if (source && typeof source === 'object') {
+            names = [source.lyricist, source.composer, source.arranger];
+        } else if (source != null) {
+            names = [source];
+        }
+        var seen = {};
+        var keys = [];
+        names.forEach(function (name) {
+            if (name == null) return;
+            String(name).split(/[、,／/×&＆]/).forEach(function (part) {
+                var key = part.replace(/[\s\u00a0\u3000]+/g, ' ').trim().toLowerCase();
+                if (!key || key === '-' || seen[key]) return;
+                seen[key] = true;
+                keys.push(sanitizeKey(key));
+            });
+        });
+        return keys.filter(Boolean);
+    }
+
     /*
      * Tracks actually-heard time for one track activation. The caller
      * feeds position samples; seeks and pauses do not accumulate.
@@ -139,6 +176,7 @@
                 characters: Array.isArray(entry.characters)
                     ? entry.characters.map(sanitizeKey).filter(Boolean)
                     : [],
+                creators: creatorKeysOf(entry.creators),
                 accumulated: 0,
                 lastPosition: null,
                 lastNowMs: null,
@@ -174,7 +212,8 @@
                 return {
                     musicId: current.musicId,
                     unit: current.unit,
-                    characters: current.characters.slice()
+                    characters: current.characters.slice(),
+                    creators: current.creators.slice()
                 };
             }
             return null;
@@ -227,6 +266,10 @@
             next.chars[cleanKey] = (next.chars[cleanKey] || 0) + 1;
         });
 
+        creatorKeysOf(event.creators).forEach(function (key) {
+            next.creators[key] = (next.creators[key] || 0) + 1;
+        });
+
         next.recent = [musicId].concat(next.recent.filter(function (id) {
             return id !== musicId;
         })).slice(0, RECENT_LIMIT);
@@ -247,7 +290,13 @@
             charScore += Math.log1p(sanitizeCount(stats.chars[key]));
         });
         if (chars.length > 1) charScore /= Math.sqrt(chars.length);
-        return Math.log1p(unitCount) * 1.4 + charScore;
+        var creators = creatorKeysOf(candidate.creators);
+        var creatorScore = 0;
+        creators.forEach(function (key) {
+            creatorScore += Math.log1p(sanitizeCount(stats.creators[key]));
+        });
+        if (creators.length > 1) creatorScore /= Math.sqrt(creators.length);
+        return Math.log1p(unitCount) * 1.4 + charScore + creatorScore * 1.2;
     }
 
     function selectRecommendations(options) {
@@ -357,6 +406,7 @@
         createListenTracker: createListenTracker,
         recordListen: recordListen,
         playCountOf: playCountOf,
+        creatorKeysOf: creatorKeysOf,
         selectRecommendations: selectRecommendations
     };
 
