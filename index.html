@@ -1879,7 +1879,7 @@
         }
 
     </style>
-    <link rel="stylesheet" href="./css/redesign.css?v=12">
+    <link rel="stylesheet" href="./css/redesign.css?v=13">
 </head>
 <body>
 
@@ -2455,10 +2455,10 @@
 
     <div id="app-toast" class="app-toast" role="status" aria-live="polite"></div>
 
-    <script src="./js/app-core.js?v=12"></script>
-    <script src="./js/playback-engine.js?v=12"></script>
-    <script src="./js/lyrics.js?v=12"></script>
-    <script src="./js/recommendations.js?v=12"></script>
+    <script src="./js/app-core.js?v=13"></script>
+    <script src="./js/playback-engine.js?v=13"></script>
+    <script src="./js/lyrics.js?v=13"></script>
+    <script src="./js/recommendations.js?v=13"></script>
     <script>
         const DB_BASE = 'https://sekai-world.github.io/sekai-master-db-diff';
         const ASSET_BASE = 'https://storage.sekai.best/sekai-jp-assets';
@@ -6847,6 +6847,7 @@
         // as visible images. If the Uni jacket is the one that loads, the
         // entry artwork (Media Session) is updated to match.
         let upcomingJacketImages = [];
+        let upcomingJacketKey = '';
         function preloadUpcomingJackets() {
             if (!playbackEngine || typeof playbackEngine.peekUpcomingEntries !== 'function') return;
             const entries = [];
@@ -6854,6 +6855,12 @@
             playbackEngine.peekUpcomingEntries(3).forEach((entry) => {
                 if (!entries.includes(entry)) entries.push(entry);
             });
+            // Called on every track change and shuffle/repeat toggle;
+            // skip recreating (and re-decoding) the same jacket images
+            // when the upcoming set has not changed.
+            const key = entries.map((entry) => entry.artworkUrl).join('\n');
+            if (key === upcomingJacketKey) return;
+            upcomingJacketKey = key;
             upcomingJacketImages = entries.map((entry) => {
                 const img = document.createElement('img');
                 img.onload = () => {

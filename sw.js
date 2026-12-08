@@ -3,15 +3,15 @@ const CACHE_PREFIX = 'sekai-music-db-pwa-';
 // Versioned asset URLs plus the network-first shell fetch below keep
 // index.html and its CSS/JS from different releases from being mixed
 // (which rendered the new markup with the previous release's CSS).
-const CACHE_NAME = `${CACHE_PREFIX}v12`;
+const CACHE_NAME = `${CACHE_PREFIX}v13`;
 const APP_SHELL = [
   './',
   './index.html',
-  './css/redesign.css?v=12',
-  './js/app-core.js?v=12',
-  './js/recommendations.js?v=12',
-  './js/playback-engine.js?v=12',
-  './js/lyrics.js?v=12',
+  './css/redesign.css?v=13',
+  './js/app-core.js?v=13',
+  './js/recommendations.js?v=13',
+  './js/playback-engine.js?v=13',
+  './js/lyrics.js?v=13',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -23,11 +23,11 @@ const APP_SHELL = [
 const REQUIRED_SHELL = new Set([
   './',
   './index.html',
-  './css/redesign.css?v=12',
-  './js/app-core.js?v=12',
-  './js/recommendations.js?v=12',
-  './js/playback-engine.js?v=12',
-  './js/lyrics.js?v=12',
+  './css/redesign.css?v=13',
+  './js/app-core.js?v=13',
+  './js/recommendations.js?v=13',
+  './js/playback-engine.js?v=13',
+  './js/lyrics.js?v=13',
   './manifest.json'
 ]);
 const NAVIGATION_TIMEOUT_MS = 3500;
@@ -131,12 +131,21 @@ self.addEventListener('fetch', (event) => {
   const cacheKey = SHELL_CACHE_KEYS.get(normalizedUrl.href);
   if (!cacheKey) return;
 
-  // Network-first for the static shell (falling back to the cache when
-  // offline or slow): navigation is already network-first, so serving a
-  // stale CSS/JS here would mix the new index.html with old assets.
-  // cache:'no-cache' revalidates instead of trusting the HTTP cache.
+  // Versioned assets (?v=N) are immutable for that version: the
+  // network-first navigation above always brings the index.html that
+  // references the current version, and a newer version's URL simply
+  // does not match this worker's shell keys, so it goes to the network
+  // until the new worker installs. Serving them cache-first therefore
+  // cannot mix releases, and skips revalidating every CSS/JS file on
+  // every load. Unversioned shell files (manifest, icons) stay
+  // network-first with revalidation, falling back to the cache when
+  // offline or slow.
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
+    if (cacheKey.includes('?v=')) {
+      const cached = await cache.match(cacheKey);
+      if (cached) return cached;
+    }
     try {
       const response = await fetchWithTimeout(request, NAVIGATION_TIMEOUT_MS, { cache: 'no-cache' });
       if (response && response.ok) {

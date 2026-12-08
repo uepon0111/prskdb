@@ -1036,3 +1036,19 @@ test('smoke: shell cache version matches versioned asset URLs', () => {
     assert.ok(!swJs.includes("normalizedUrl.search = ''"), 'SW must not strip the asset version');
     assert.ok(indexHtml.includes("updateViaCache: 'none'"), 'sw.js must not come from the HTTP cache');
 });
+
+test('smoke: background drift is compositor-only and backdrop blur is chrome-only', () => {
+    // Animating background-position repainted the full-screen pastel
+    // layer every frame, and backdrop-filter on every card re-blurred
+    // it again; together they heated devices while idle. Keep the
+    // drift on transform and backdrop-filter on the fixed chrome only.
+    const css = fs.readFileSync(path.join(repoDir, 'css/redesign.css'), 'utf8');
+    const drift = css.match(/@keyframes pastelDrift \{([^}]*)\}/s);
+    assert.ok(drift, 'pastelDrift keyframes should exist');
+    assert.ok(drift[1].includes('transform:'), 'pastelDrift should animate transform');
+    assert.ok(!drift[1].includes('background-position'), 'pastelDrift must not animate background-position');
+    const backdropDecls = css.match(/backdrop-filter:/g) || [];
+    assert.ok(backdropDecls.length <= 6,
+        `backdrop-filter should stay on fixed chrome only, found ${backdropDecls.length} declarations`);
+    assert.ok(!css.includes('blur(50px)'), 'jacket backdrops should not use blur(50px)');
+});
