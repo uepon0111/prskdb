@@ -2160,6 +2160,7 @@
 
                 <div class="player-main-sticky">
                     <div class="player-main">
+                        <img id="p-jacket-bg" class="player-jacket-bg" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt="" aria-hidden="true" onerror="handleImageError(this)">
                         <img id="p-jacket" class="detail-jacket" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt="" onerror="handleImageError(this)">
                         <h2 id="p-title">選択されていません</h2>
                         
@@ -3300,6 +3301,32 @@
             updateMiniPlayerVisibility();
         }
 
+        // Jacket mosaic thumbnail (up to 4 jackets) shared by the home
+        // shortcuts and the playlist selection cards, as in the mock.
+        function createPlaylistMosaic(playlist, className) {
+            const songIds = playlist.default
+                ? musics.slice(0, 4).map(m => m.id)
+                : (Array.isArray(playlist.tracks)
+                    ? playlist.tracks.map(t => t.songId)
+                    : playlist.songIds || []).slice(0, 4);
+            const mosaic = document.createElement('span');
+            mosaic.className = className;
+            if (songIds.length === 0) {
+                mosaic.innerHTML = '<span class="mosaic-fallback"><span class="material-icons-round">queue_music</span></span>';
+            } else {
+                songIds.forEach(id => {
+                    const img = document.createElement('img');
+                    img.src = getJacketUrl(id);
+                    img.alt = '';
+                    img.loading = 'lazy';
+                    img.decoding = 'async';
+                    img.onerror = function () { handleImageError(this); };
+                    mosaic.appendChild(img);
+                });
+            }
+            return mosaic;
+        }
+
         function renderPlaylistSelection() {
             const grid = uiRef('playlist-card-grid');
             if (!grid) return;
@@ -3312,9 +3339,7 @@
 
                 const main = document.createElement('div');
                 main.className = 'playlist-card-main';
-                const icon = document.createElement('div');
-                icon.className = 'playlist-card-icon';
-                icon.innerHTML = `<span class="material-icons-round">${playlist.default ? 'library_music' : 'queue_music'}</span>`;
+                const icon = createPlaylistMosaic(playlist, 'home-playlist-mosaic playlist-card-mosaic');
                 const text = document.createElement('div');
                 text.className = 'playlist-card-text';
                 const title = document.createElement('div');
@@ -3331,7 +3356,11 @@
                     meta.appendChild(playingBadge);
                 }
                 text.append(title, meta);
-                main.append(icon, text);
+                const chevron = document.createElement('span');
+                chevron.className = 'playlist-card-chevron material-icons-round';
+                chevron.textContent = 'chevron_right';
+                chevron.setAttribute('aria-hidden', 'true');
+                main.append(icon, text, chevron);
 
                 const actions = document.createElement('div');
                 actions.className = 'playlist-card-actions';
@@ -4903,7 +4932,8 @@
             const slide = document.createElement('div');
             slide.className = 'recommend-slide';
             slide.innerHTML = `
-                <img ${getImageAttributes(getJacketUrl(music.id), music.title, true)}>
+                <img class="jacket-bg" ${getImageAttributes(getJacketUrl(music.id), '', false)} aria-hidden="true">
+                <span class="music-art recommend-art"><img ${getImageAttributes(getJacketUrl(music.id), music.title, true)}></span>
                 <div class="recommend-info">
                     <span class="recommend-badge"><span class="material-icons-round" style="font-size:15px;">auto_awesome</span>おすすめ</span>
                     <div class="recommend-title" title="${escapeHTML(music.title)}">${escapeHTML(music.title)}</div>
@@ -5004,7 +5034,8 @@
             const card = document.createElement('div');
             card.className = 'home-card continue-card';
             card.innerHTML = `
-                <img ${getImageAttributes(getJacketUrl(currentMusic.id), currentMusic.title, true)}>
+                <img class="jacket-bg" ${getImageAttributes(getJacketUrl(currentMusic.id), '', false)} aria-hidden="true">
+                <span class="music-art continue-art"><img ${getImageAttributes(getJacketUrl(currentMusic.id), currentMusic.title, true)}></span>
                 <div class="continue-info">
                     <div class="continue-label">${isPlaying ? '再生中' : '一時停止中'}</div>
                     <div class="continue-title" title="${escapeHTML(currentMusic.title)}">${escapeHTML(currentMusic.title)}</div>
@@ -5067,26 +5098,7 @@
                     const card = document.createElement('button');
                     card.type = 'button';
                     card.className = 'home-card home-playlist-card';
-                    const songIds = playlist.default
-                        ? musics.slice(0, 4).map(m => m.id)
-                        : (Array.isArray(playlist.tracks)
-                            ? playlist.tracks.map(t => t.songId)
-                            : playlist.songIds || []).slice(0, 4);
-                    const mosaic = document.createElement('span');
-                    mosaic.className = 'home-playlist-mosaic';
-                    if (songIds.length === 0) {
-                        mosaic.innerHTML = '<span class="mosaic-fallback"><span class="material-icons-round">queue_music</span></span>';
-                    } else {
-                        songIds.forEach(id => {
-                            const img = document.createElement('img');
-                            img.src = getJacketUrl(id);
-                            img.alt = '';
-                            img.loading = 'lazy';
-                            img.decoding = 'async';
-                            img.onerror = function () { handleImageError(this); };
-                            mosaic.appendChild(img);
-                        });
-                    }
+                    const mosaic = createPlaylistMosaic(playlist, 'home-playlist-mosaic');
                     const count = playlist.default
                         ? musics.length
                         : (Array.isArray(playlist.tracks) ? playlist.tracks.length : (playlist.songIds || []).length);
@@ -5109,11 +5121,24 @@
             const unitContainer = uiRef('home-units');
             if (unitContainer) {
                 unitContainer.innerHTML = '';
+                const UNIT_FULL_NAMES = {
+                    vocaloid: 'バーチャルシンガー',
+                    light_music_club: 'Leo/need',
+                    idol: 'MORE MORE JUMP！',
+                    street: 'Vivid BAD SQUAD',
+                    theme_park: 'ワンダーランズ×ショウタイム',
+                    school_refusal: '25時、ナイトコードで。',
+                    other: 'その他'
+                };
+                const tagCounts = new Map();
+                tagMap.forEach(tags => tags.forEach(tagId => {
+                    tagCounts.set(tagId, (tagCounts.get(tagId) || 0) + 1);
+                }));
                 TAG_DEF.filter(t => t.id !== 'all').forEach((tag, i) => {
                     const btn = document.createElement('button');
                     btn.type = 'button';
                     btn.className = `entrance-card tone-${i % 6}`;
-                    btn.innerHTML = `<span class="material-icons-round">${escapeHTML(tag.icon)}</span><span>${escapeHTML(tag.label)}</span>`;
+                    btn.innerHTML = `<span class="material-icons-round">${escapeHTML(tag.icon)}</span><span class="entrance-text"><span class="entrance-label">${escapeHTML(UNIT_FULL_NAMES[tag.id] || tag.label)}</span><span class="entrance-count">収録 ${tagCounts.get(tag.id) || 0} 曲</span></span>`;
                     btn.addEventListener('click', () => openLibraryWithFilter(state => {
                         state.activeTag = new Set([tag.id]);
                     }));
@@ -5145,17 +5170,19 @@
             const categoryContainer = uiRef('home-categories');
             if (categoryContainer) {
                 categoryContainer.innerHTML = '';
+                const newlyCount = musics.filter(m => m.isNewlyWrittenMusic).length;
                 const categories = [
                     ...WRITTEN_DEF.filter(w => w.id !== 'all').map(w => ({
                         icon: w.icon, label: w.label,
+                        count: w.id === 'newly' ? newlyCount : musics.length - newlyCount,
                         apply: state => { state.activeWritten = w.id; }
                     })),
                     {
-                        icon: 'new_releases', label: '新着順',
+                        icon: 'new_releases', label: '新着順', count: musics.length,
                         apply: state => { state.sortKey = 'publishedAt'; state.sortOrder = 'desc'; }
                     },
                     {
-                        icon: 'apps', label: 'すべての曲',
+                        icon: 'apps', label: 'すべての曲', count: musics.length,
                         apply: () => {}
                     }
                 ];
@@ -5163,7 +5190,7 @@
                     const btn = document.createElement('button');
                     btn.type = 'button';
                     btn.className = `entrance-card tone-${(i + 2) % 6}`;
-                    btn.innerHTML = `<span class="material-icons-round">${escapeHTML(category.icon)}</span><span>${escapeHTML(category.label)}</span>`;
+                    btn.innerHTML = `<span class="material-icons-round">${escapeHTML(category.icon)}</span><span class="entrance-text"><span class="entrance-label">${escapeHTML(category.label)}</span><span class="entrance-count">${category.count} 曲</span></span>`;
                     btn.addEventListener('click', () => openLibraryWithFilter(category.apply));
                     categoryContainer.appendChild(btn);
                 });
@@ -5722,7 +5749,7 @@
             makeInteractiveElement(el, options.label);
             const meta = getMeta(music, options.sortKey, options.sortDiff);
             el.innerHTML = `
-                <img ${getImageAttributes(getJacketUrl(music.id), music.title, options.isFirst)}>
+                <span class="music-art"><img ${getImageAttributes(getJacketUrl(music.id), music.title, options.isFirst)}></span>
                 <div class="info-container">
                     <div class="title" title="${escapeHTML(music.title)}">${escapeHTML(music.title)}</div>
                     <div class="meta" title="${escapeHTML(meta.text)}">${meta.html}</div>
@@ -6662,6 +6689,7 @@
 
         function updatePlayerPageInfo() {
             const pJacket = uiRef('p-jacket');
+            const pJacketBg = uiRef('p-jacket-bg');
             const pTitle = uiRef('p-title');
             const pVocalInfo = uiRef('p-vocal-info');
             const pCredits = uiRef('p-credits');
@@ -6669,6 +6697,7 @@
 
             if (!hasPlayerSelection) {
                 if (pJacket) { setImgSrc(pJacket, TRANSPARENT_GIF); pJacket.alt = ''; }
+                if (pJacketBg) setImgSrc(pJacketBg, TRANSPARENT_GIF);
                 if (pTitle) {
                     pTitle.textContent = '選択されていません';
                     pTitle.title = '';
@@ -6680,6 +6709,7 @@
                 }
             } else {
                 if (pJacket) { setImgSrc(pJacket, getJacketUrl(currentMusic.id)); pJacket.alt = currentMusic.title; }
+                if (pJacketBg) setImgSrc(pJacketBg, getJacketUrl(currentMusic.id));
                 pTitle.textContent = currentMusic.title;
                 pTitle.title = currentMusic.title;
 
