@@ -1076,3 +1076,46 @@ test('smoke: update toast stays visible and clear of the mini player', () => {
     assert.ok(indexHtml.includes("classList.toggle('mini-player-visible'"),
         'mini player visibility should be mirrored on body for the toast offset');
 });
+
+test('smoke: recommend crossfade, rounded blur hosts, playlist and lyrics polish', () => {
+    const css = fs.readFileSync(path.join(repoDir, 'css/redesign.css'), 'utf8');
+    // Recommend slides crossfade (opacity/transform only), never swap
+    // abruptly, and the outgoing card is removed after the transition.
+    assert.ok(indexHtml.includes('recommend-leaving'), 'outgoing recommend card should crossfade');
+    assert.ok(indexHtml.includes('recommend-entering'), 'incoming recommend card should crossfade');
+    assert.ok(css.includes('@keyframes recommendEnter'), 'recommend enter keyframes should exist');
+    assert.ok(css.includes('@keyframes recommendLeave'), 'recommend leave keyframes should exist');
+    // Blurred backdrops are clipped to the card radius on every host.
+    for (const host of ['.recommend-card', '.continue-card', '.player-main', '.home-hero']) {
+        assert.ok(css.includes(host), `${host} should be styled`);
+    }
+    assert.ok(css.includes('clip-path: inset(0 round 24px)'),
+        'blurred backdrop hosts should clip to their rounded corners');
+    assert.ok(css.includes('clip-path: inset(0 round 28px)'),
+        'player/hero blurred backdrops should clip to their rounded corners');
+    // Playlist creation/editing affordances and lyrics mock styling.
+    assert.ok(indexHtml.includes('playlist-new-card'), 'dashed new-playlist card should exist');
+    assert.ok(indexHtml.includes('has-selection'), 'picker items should highlight selections');
+    assert.ok(css.includes('.playlist-picker-item.has-selection'),
+        'selected picker items should be highlighted');
+    assert.ok(css.includes('.lyrics-line.active'), 'active lyric line should be styled');
+    assert.ok(indexHtml.includes('lyrics-sub'), 'lyrics panel should carry the seek hint');
+    // Library list rows keep the mock proportions.
+    assert.ok(css.includes('.layout-1 .music-art'), 'list rows should size the jacket');
+});
+
+test('smoke: persistent navigation is never made inert', () => {
+    // Regression: closeSideMenu() used setOverlayOpen(sideMenu, false),
+    // which set inert + aria-hidden on the persistent sidebar/tab bar.
+    // openDetail() and Escape route through closeSideMenu(), so after
+    // viewing one song every navigation button stopped responding.
+    assert.ok(!indexHtml.includes('setOverlayOpen(sideMenu, false)'),
+        'closeSideMenu must not treat the persistent nav as an overlay');
+    assert.ok(indexHtml.includes("sideMenu.removeAttribute('inert')"),
+        'closeSideMenu should clear any stale inert on the nav');
+    const css = fs.readFileSync(path.join(repoDir, 'css/redesign.css'), 'utf8');
+    assert.ok(css.includes('.modal-overlay:not(.show)'),
+        'closed modals should be fully hidden, not just transparent');
+    assert.ok(css.includes('.app-toast.show'),
+        'toast should let clicks pass through except its button');
+});
