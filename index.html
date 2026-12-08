@@ -5265,8 +5265,40 @@
         const lyricsClient = (window.Lyrics && typeof window.Lyrics.createLyricsClient === 'function')
             ? window.Lyrics.createLyricsClient({ fetchImpl: (url, init) => fetch(url, init) })
             : null;
-        // Deterministic singer palette, used when neither the payload nor
-        // the character data carries a colour. Readable on the light theme.
+        // Base singer colours by game character id (user-specified).
+        // Legend dots use these as-is; lyric text uses a darkened version
+        // (see lyricsReadableTextColor) because several base colours are
+        // far too light to read as text on the white panel.
+        const LYRICS_CHARACTER_BASE_COLORS = {
+            1: '#33AAEE',   // 一歌
+            2: '#FFDD44',   // 咲希
+            3: '#EE6666',   // 穂波
+            4: '#BBDD22',   // 志歩
+            5: '#FFCCAA',   // みのり
+            6: '#99CCFF',   // 遥
+            7: '#FFAACC',   // 愛莉
+            8: '#99EEDD',   // 雫
+            9: '#FF6699',   // こはね
+            10: '#00BBDD',  // 杏
+            11: '#FF7722',  // 彰人
+            12: '#0077DD',  // 冬弥
+            13: '#FFBB00',  // 司
+            14: '#FF66BB',  // えむ
+            15: '#33DD99',  // 寧々
+            16: '#BB88EE',  // 類
+            17: '#BB6688',  // 奏
+            18: '#8888CC',  // まふゆ
+            19: '#CCAA88',  // 絵名
+            20: '#DDAACC',  // 瑞希
+            21: '#33CCBB',  // ミク
+            22: '#FFCC11',  // リン
+            23: '#FFEE11',  // レン
+            24: '#FFBBCC',  // ルカ
+            25: '#DD4444',  // MEIKO
+            26: '#3366CC'   // KAITO
+        };
+        // Deterministic singer palette for performers with no character
+        // colour (guest singers etc.).
         const LYRICS_SINGER_PALETTE = [
             '#e91e63', '#3f51b5', '#009688', '#ff5722', '#9c27b0', '#2196f3',
             '#4caf50', '#ff9800', '#795548', '#607d8b', '#c2185b', '#00796b'
@@ -5296,9 +5328,13 @@
             return id >= 1 && id <= 26 ? id : null;
         }
 
-        function lyricsPerformerColor(performer, performerId) {
+        function lyricsPerformerBaseColor(performer, performerId) {
+            const characterId = lyricsPerformerCharacterId(performer) ??
+                lyricsPerformerCharacterId({ performerId });
+            if (characterId != null && LYRICS_CHARACTER_BASE_COLORS[characterId]) {
+                return LYRICS_CHARACTER_BASE_COLORS[characterId];
+            }
             if (performer && performer.color) return performer.color;
-            const characterId = lyricsPerformerCharacterId(performer);
             const character = characterId != null ? gameCharMap.get(characterId) : null;
             if (character && typeof character.color === 'string' &&
                     /^#[0-9a-f]{3,8}$/i.test(character.color.trim())) {
@@ -5308,6 +5344,68 @@
             let hash = 0;
             for (let i = 0; i < key.length; i++) hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
             return LYRICS_SINGER_PALETTE[hash % LYRICS_SINGER_PALETTE.length];
+        }
+
+        // Darken a base colour (hue kept, saturation eased as it darkens)
+        // until it reads clearly as text on the light lyrics panel,
+        // including the active line's tinted background. Target is a
+        // contrast ratio of 4.8 against white, above WCAG AA (4.5) for
+        // normal text, so the tinted/hover backgrounds stay readable too.
+        function lyricsReadableTextColor(baseColor) {
+            const match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(baseColor || '').trim());
+            if (!match) return baseColor;
+            let hex = match[1];
+            if (hex.length === 3) hex = hex.split('').map((c) => c + c).join('');
+            const r = parseInt(hex.slice(0, 2), 16) / 255;
+            const g = parseInt(hex.slice(2, 4), 16) / 255;
+            const b = parseInt(hex.slice(4, 6), 16) / 255;
+            const max = Math.max(r, g, b);
+            const min = Math.min(r, g, b);
+            let h = 0;
+            if (max !== min) {
+                const d = max - min;
+                if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
+                else if (max === g) h = ((b - r) / d + 2) / 6;
+                else h = ((r - g) / d + 4) / 6;
+            }
+            const l0 = (max + min) / 2;
+            const s = max === min ? 0
+                : (l0 > 0.5 ? (max - min) / (2 - max - min) : (max - min) / (max + min));
+            const hslToRgb = (lightness, saturation) => {
+                if (saturation === 0) return [lightness, lightness, lightness];
+                const q = lightness < 0.5
+                    ? lightness * (1 + saturation)
+                    : lightness + saturation - lightness * saturation;
+                const p = 2 * lightness - q;
+                const channel = (t) => {
+                    if (t < 0) t += 1;
+                    if (t > 1) t -= 1;
+                    if (t < 1 / 6) return p + (q - p) * 6 * t;
+                    if (t < 1 / 2) return q;
+                    if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
+                    return p;
+                };
+                return [channel(h + 1 / 3), channel(h), channel(h - 1 / 3)];
+            };
+            const contrastOnWhite = (rgb) => {
+                const lum = rgb.map((c) => c <= 0.03928
+                    ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+                return 1.05 / (0.2126 * lum[0] + 0.7152 * lum[1] + 0.0722 * lum[2] + 0.05);
+            };
+            let lightness = l0;
+            let rgb = [r, g, b];
+            while (contrastOnWhite(rgb) < 4.8 && lightness > 0) {
+                lightness = Math.max(0, lightness - 0.005);
+                const saturation = s * (0.55 + 0.45 * (l0 ? lightness / l0 : 1));
+                rgb = hslToRgb(lightness, saturation);
+            }
+            return '#' + rgb.map((c) =>
+                Math.round(c * 255).toString(16).padStart(2, '0')).join('');
+        }
+
+        function lyricsPerformerColor(performer, performerId) {
+            return lyricsReadableTextColor(
+                lyricsPerformerBaseColor(performer, performerId));
         }
 
         // One lyrics view (player panel or modal section) with its own load
@@ -5419,7 +5517,7 @@
                 }
                 const dot = document.createElement('span');
                 dot.className = 'lyrics-legend-dot';
-                dot.style.background = lyricsPerformerColor(performer, performer.performerId);
+                dot.style.background = lyricsPerformerBaseColor(performer, performer.performerId);
                 const name = document.createElement('span');
                 name.textContent = performer.name;
                 item.append(dot, name);
