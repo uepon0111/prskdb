@@ -508,8 +508,12 @@ async function bootApp({ storageSeed = {}, fixtures = makeFixtures(), fetchOverr
 
 /* ---------------------------------------------------------------- tests */
 
-test('smoke: init renders list progressively and search filter applies', async () => {
+test('smoke: library renders progressively on entry and search filter applies', async () => {
     const app = await bootApp();
+    // The hidden library is not rendered during init (home is initial);
+    // entering it renders the first progressive batch.
+    assert.equal(app.byId('music-list').querySelectorAll('.music-item').length, 0);
+    app.byId('menu-view-list').click();
     const list = app.byId('music-list');
     assert.equal(list.querySelectorAll('.music-item').length, 40);
     // Sentinel intersection appends the rest.
@@ -735,6 +739,7 @@ test('smoke: corrupt playlist JSON is backed up, app still starts', async () => 
         storageSeed: { sekaiMusicPlaylists_v1: '{broken json' }
     });
     assert.equal(app.storage.get('sekaiMusicPlaylists_v1:corrupt-backup'), '{broken json');
+    app.byId('menu-view-list').click();
     assert.ok(app.byId('music-list').querySelectorAll('.music-item').length > 0);
 });
 
@@ -778,6 +783,7 @@ test('smoke: master data falls back to Uni when the primary source fails', async
             return null;
         },
     });
+    app.byId('menu-view-list').click();
     assert.equal(app.byId('music-list').querySelectorAll('.music-item').length, 40);
     // Recovered via fallback: no partial-data warning banner.
     assert.ok(!app.document.body.textContent.includes('一部のデータが読み込めませんでした'));
@@ -1035,4 +1041,20 @@ test('smoke: shell cache version matches versioned asset URLs', () => {
     assert.ok(swJs.includes("cache: 'no-cache'"), 'SW shell fetch must revalidate');
     assert.ok(!swJs.includes("normalizedUrl.search = ''"), 'SW must not strip the asset version');
     assert.ok(indexHtml.includes("updateViaCache: 'none'"), 'sw.js must not come from the HTTP cache');
+});
+
+test('smoke: background drift is compositor-only and backdrop blur is chrome-only', () => {
+    // Animating background-position repainted the full-screen pastel
+    // layer every frame, and backdrop-filter on every card re-blurred
+    // it again; together they heated devices while idle. Keep the
+    // drift on transform and backdrop-filter on the fixed chrome only.
+    const css = fs.readFileSync(path.join(repoDir, 'css/redesign.css'), 'utf8');
+    const drift = css.match(/@keyframes pastelDrift \{([^}]*)\}/s);
+    assert.ok(drift, 'pastelDrift keyframes should exist');
+    assert.ok(drift[1].includes('transform:'), 'pastelDrift should animate transform');
+    assert.ok(!drift[1].includes('background-position'), 'pastelDrift must not animate background-position');
+    const backdropDecls = css.match(/backdrop-filter:/g) || [];
+    assert.ok(backdropDecls.length <= 6,
+        `backdrop-filter should stay on fixed chrome only, found ${backdropDecls.length} declarations`);
+    assert.ok(!css.includes('blur(50px)'), 'jacket backdrops should not use blur(50px)');
 });

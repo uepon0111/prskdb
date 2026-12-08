@@ -1879,7 +1879,7 @@
         }
 
     </style>
-    <link rel="stylesheet" href="./css/redesign.css?v=12">
+    <link rel="stylesheet" href="./css/redesign.css?v=13">
 </head>
 <body>
 
@@ -2455,10 +2455,10 @@
 
     <div id="app-toast" class="app-toast" role="status" aria-live="polite"></div>
 
-    <script src="./js/app-core.js?v=12"></script>
-    <script src="./js/playback-engine.js?v=12"></script>
-    <script src="./js/lyrics.js?v=12"></script>
-    <script src="./js/recommendations.js?v=12"></script>
+    <script src="./js/app-core.js?v=13"></script>
+    <script src="./js/playback-engine.js?v=13"></script>
+    <script src="./js/lyrics.js?v=13"></script>
+    <script src="./js/recommendations.js?v=13"></script>
     <script>
         const DB_BASE = 'https://sekai-world.github.io/sekai-master-db-diff';
         const ASSET_BASE = 'https://storage.sekai.best/sekai-jp-assets';
@@ -3301,9 +3301,32 @@
             updateMiniPlayerVisibility();
         }
 
+        let deferredImageObserver = null;
+        function deferImage(img, url) {
+            if (typeof IntersectionObserver !== 'function') {
+                img.src = url;
+                return;
+            }
+            img.dataset.src = url;
+            if (!deferredImageObserver) {
+                deferredImageObserver = new IntersectionObserver(entries => {
+                    entries.forEach(entry => {
+                        if (!entry.isIntersecting) return;
+                        const target = entry.target;
+                        deferredImageObserver.unobserve(target);
+                        if (target.dataset.src) {
+                            target.src = target.dataset.src;
+                            delete target.dataset.src;
+                        }
+                    });
+                }, { root: null, rootMargin: '300px', threshold: 0 });
+            }
+            deferredImageObserver.observe(img);
+        }
+
         // Jacket mosaic thumbnail (up to 4 jackets) shared by the home
         // shortcuts and the playlist selection cards, as in the mock.
-        function createPlaylistMosaic(playlist, className) {
+        function createPlaylistMosaic(playlist, className, defer = false) {
             const songIds = playlist.default
                 ? musics.slice(0, 4).map(m => m.id)
                 : (Array.isArray(playlist.tracks)
@@ -3316,10 +3339,12 @@
             } else {
                 songIds.forEach(id => {
                     const img = document.createElement('img');
-                    img.src = getJacketUrl(id);
-                    img.alt = '';
                     img.loading = 'lazy';
                     img.decoding = 'async';
+                    img.fetchPriority = 'low';
+                    if (defer) deferImage(img, getJacketUrl(id));
+                    else img.src = getJacketUrl(id);
+                    img.alt = '';
                     img.onerror = function () { handleImageError(this); };
                     mosaic.appendChild(img);
                 });
@@ -4125,7 +4150,6 @@
                 setupUI();
                 setupPlayerUI();
                 updateRepeatShuffleUI();
-                renderList();
                 restorePlaybackState();
                 renderHome();
                 syncPlaybackUI();
@@ -5098,7 +5122,7 @@
                     const card = document.createElement('button');
                     card.type = 'button';
                     card.className = 'home-card home-playlist-card';
-                    const mosaic = createPlaylistMosaic(playlist, 'home-playlist-mosaic');
+                    const mosaic = createPlaylistMosaic(playlist, 'home-playlist-mosaic', true);
                     const count = playlist.default
                         ? musics.length
                         : (Array.isArray(playlist.tracks) ? playlist.tracks.length : (playlist.songIds || []).length);
@@ -5161,7 +5185,7 @@
                     btn.type = 'button';
                     btn.className = 'char-entrance';
                     btn.setAttribute('aria-label', `${name}の曲を探す`);
-                    const img = createCharacterIcon(c.id, name, false);
+                    const img = createCharacterIcon(c.id, name, false, true);
                     img.loading = 'lazy';
                     const label = document.createElement('span');
                     label.textContent = name;
@@ -5819,9 +5843,13 @@
             if (title && playlist) title.textContent = playlist.name;
         }
 
-        function createCharacterIcon(characterId, name, withTitle) {
+        function createCharacterIcon(characterId, name, withTitle, defer = false) {
             const img = document.createElement('img');
-            img.src = getCharacterImageUrl(characterId);
+            img.loading = 'lazy';
+            img.decoding = 'async';
+            img.fetchPriority = 'low';
+            if (defer) deferImage(img, getCharacterImageUrl(characterId));
+            else img.src = getCharacterImageUrl(characterId);
             img.alt = name;
             if (withTitle) img.title = name;
             img.onerror = function() {
@@ -6847,6 +6875,7 @@
         // as visible images. If the Uni jacket is the one that loads, the
         // entry artwork (Media Session) is updated to match.
         let upcomingJacketImages = [];
+        let upcomingJacketKey = '';
         function preloadUpcomingJackets() {
             if (!playbackEngine || typeof playbackEngine.peekUpcomingEntries !== 'function') return;
             const entries = [];
@@ -6854,6 +6883,12 @@
             playbackEngine.peekUpcomingEntries(3).forEach((entry) => {
                 if (!entries.includes(entry)) entries.push(entry);
             });
+            // Called on every track change and shuffle/repeat toggle;
+            // skip recreating (and re-decoding) the same jacket images
+            // when the upcoming set has not changed.
+            const key = entries.map((entry) => entry.artworkUrl).join('\n');
+            if (key === upcomingJacketKey) return;
+            upcomingJacketKey = key;
             upcomingJacketImages = entries.map((entry) => {
                 const img = document.createElement('img');
                 img.onload = () => {
