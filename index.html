@@ -1297,6 +1297,54 @@
         input:checked + .slider { background-color: var(--accent-color); }
         input:checked + .slider:before { transform: translateX(16px); }
 
+        /* Toast (playback/save/update notices; never blocks playback) */
+        .app-toast {
+            position: fixed;
+            left: 50%;
+            bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+            transform: translate(-50%, 16px);
+            z-index: 2100;
+            max-width: min(92vw, 560px);
+            padding: 12px 16px;
+            border-radius: var(--radius-md);
+            background: #1e293b;
+            color: #f8fafc;
+            box-shadow: var(--shadow-lg);
+            font-size: 14px;
+            line-height: 1.45;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s ease, transform 0.2s ease;
+        }
+        .app-toast.show {
+            opacity: 1;
+            transform: translate(-50%, 0);
+            pointer-events: auto;
+        }
+        .app-toast button {
+            flex-shrink: 0;
+            border: 1px solid rgba(248, 250, 252, 0.55);
+            border-radius: 999px;
+            background: transparent;
+            color: inherit;
+            padding: 6px 12px;
+            font: inherit;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .music-item[role="button"],
+        .chip[role="button"],
+        .char-item[role="button"],
+        .vocal-btn[role="button"] {
+            cursor: pointer;
+        }
+        input[type="range"]:disabled {
+            opacity: 0.45;
+        }
+
         /* Loading */
         #loading {
             position: fixed;
@@ -1998,8 +2046,8 @@
                                     <button id="p-btn-forward-10" title="10秒進む" aria-label="10秒進む"><span class="material-icons-round">forward_10</span></button>
                                 </div>
                                 <div class="player-buttons-row">
-                                    <button class="mode-btn" id="p-btn-shuffle" title="シャッフル (オフ)" aria-label="シャッフル"><span class="material-icons-round">shuffle</span></button>
-                                    <button class="mode-btn" id="p-btn-repeat" title="リピート (オフ)" aria-label="リピート"><span class="material-icons-round" id="p-repeat-icon">repeat</span></button>
+                                    <button class="mode-btn" id="p-btn-shuffle" title="シャッフル (オフ)" aria-label="シャッフル" aria-pressed="false"><span class="material-icons-round">shuffle</span></button>
+                                    <button class="mode-btn" id="p-btn-repeat" title="リピート (オフ)" aria-label="リピート" aria-pressed="false"><span class="material-icons-round" id="p-repeat-icon">repeat</span></button>
                                 </div>
                             </div>
                         </div>
@@ -2138,7 +2186,7 @@
     <div id="mini-player" class="mini-player">
         <div class="mini-progress-bar"><div id="mini-progress" class="mini-progress-fill"></div></div>
         <img id="mini-jacket" class="mini-jacket" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt="" onerror="handleImageError(this)">
-        <div class="mini-info" id="mini-info-area" title="プレイヤーを開く">
+        <div class="mini-info" id="mini-info-area" title="プレイヤーを開く" tabindex="0" role="button" aria-label="プレイヤーを開く">
             <div id="mini-title" class="mini-title"><span class="scroll-text">Title</span></div>
             <div id="mini-vocal" class="mini-vocal"><span class="scroll-text">Vocal</span></div>
         </div>
@@ -2153,7 +2201,7 @@
     
     <!-- 展開メニューバー -->
     <div id="side-menu-overlay"></div>
-    <aside id="side-menu" aria-hidden="true">
+    <aside id="side-menu" aria-hidden="true" inert>
         <div class="side-menu-header">
             <div class="side-menu-title">メニュー</div>
             <button type="button" class="icon-btn" id="side-menu-close" title="メニューを閉じる" aria-label="メニューを閉じる">
@@ -2174,7 +2222,7 @@
     </aside>
 
     <!-- Playlist Song Picker Modal -->
-    <div id="playlist-picker-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="playlist-picker-title">
+    <div id="playlist-picker-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-hidden="true" inert aria-labelledby="playlist-picker-title">
         <div class="modal-content playlist-picker-modal-content">
             <div class="modal-header">
                 <h2 id="playlist-picker-title">曲を追加</h2>
@@ -2208,7 +2256,7 @@
     </div>
 
     <!-- Playlist Share/Import Modal -->
-    <div id="playlist-share-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="playlist-share-modal-title">
+    <div id="playlist-share-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-hidden="true" inert aria-labelledby="playlist-share-modal-title">
         <div class="modal-content">
             <div class="modal-header">
                 <h2 id="playlist-share-modal-title">再生リストを共有</h2>
@@ -2233,7 +2281,7 @@
     </div>
 
     <!-- Detail Modal -->
-    <div id="detail-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-title-top">
+    <div id="detail-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-hidden="true" inert aria-labelledby="modal-title-top">
         <div class="modal-content">
             <div class="modal-header">
                 <h2 id="modal-title-top">Title</h2>
@@ -2245,7 +2293,9 @@
     </div>
 
 
+    <div id="app-toast" class="app-toast" role="status" aria-live="polite"></div>
 
+    <script src="./js/playback-engine.js"></script>
     <script>
         function handleImageError(img) {
             // A data: URI can never be "retried" over the network; go straight to
@@ -2308,27 +2358,37 @@
             img.src = src;
         }
 
-        // 5. Seek helpers: only seek when metadata is loaded and duration is finite.
-        function safeSeek(audio, target) {
-            if (!audio) return false;
-            try {
-                if (audio.readyState < 1) return false;
-                const dur = audio.duration;
-                if (!Number.isFinite(dur) || dur <= 0) return false;
-                audio.currentTime = Math.max(0, Math.min(dur, Number(target) || 0));
-                return true;
-            } catch (e) { return false; }
+        // Search normalization is applied to both the index and every query:
+        // NFKC (full/half width), lower-case, and hiragana -> katakana.
+        function normalizeSearchText(value) {
+            return String(value ?? '')
+                .normalize('NFKC')
+                .toLowerCase()
+                .replace(/[\u3041-\u3096]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) + 0x60));
         }
-        function seekBy(audio, delta) {
-            if (!audio) return false;
-            try { return safeSeek(audio, (audio.currentTime || 0) + delta); } catch (e) { return false; }
+
+        function getCharacterImageUrl(characterId) {
+            return `${ASSET_BASE}/character/character_sd_l/chr_sp_${encodeURIComponent(String(characterId ?? ''))}.webp`;
         }
-        // 5. Silence-skip start: 8s, clamped so it never lands at/past the end.
-        function skipSilenceStart(audio) {
-            if (!skipSilence) return 0;
-            const dur = audio ? audio.duration : NaN;
-            if (Number.isFinite(dur) && dur > 1) return Math.min(8, dur - 1);
-            return 0;
+
+        function setPressed(element, pressed) {
+            if (element) element.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+        }
+
+        // Cards/chips are divs for layout reasons; make them keyboard-operable
+        // without changing their visual design.
+        function makeInteractiveElement(element, label) {
+            if (!element) return element;
+            element.tabIndex = 0;
+            element.setAttribute('role', 'button');
+            if (label) element.setAttribute('aria-label', label);
+            element.addEventListener('keydown', (event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    element.click();
+                }
+            });
+            return element;
         }
 
         // 9. Body-scroll lock with a counter: closing one modal must not re-enable
@@ -2340,16 +2400,58 @@
             if (bodyScrollLockCount === 0) document.body.style.overflow = '';
         }
 
-        // 5. Per-track tokens: stale loadedmetadata/canplay handlers from a previous
-        // track must not act on the current one.
-        let pAudioToken = 0;
-        let mAudioToken = 0;
-        // 6. Shuffle history so playPrev returns to the actually-previous track.
-        const shuffleHistory = [];
+        const overlayReturnFocus = new Map();
+        function setOverlayOpen(element, open, focusTarget = null) {
+            if (!element) return;
+            if (open) {
+                if (!element.classList.contains('show')) {
+                    overlayReturnFocus.set(
+                        element.id,
+                        document.activeElement instanceof HTMLElement ? document.activeElement : null
+                    );
+                }
+                element.classList.add('show');
+                element.removeAttribute('inert');
+                element.setAttribute('aria-hidden', 'false');
+                const target = focusTarget || element.querySelector(
+                    'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+                );
+                if (target) {
+                    requestAnimationFrame(() => {
+                        try { target.focus({ preventScroll: true }); } catch (e) { target.focus(); }
+                    });
+                }
+                return;
+            }
+            const wasOpen = element.classList.contains('show');
+            const previous = overlayReturnFocus.get(element.id);
+            overlayReturnFocus.delete(element.id);
+            element.classList.remove('show');
+            if (wasOpen && previous && previous.isConnected) {
+                try { previous.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+            } else if (element.contains(document.activeElement)) {
+                document.activeElement.blur();
+            }
+            element.setAttribute('inert', '');
+            element.setAttribute('aria-hidden', 'true');
+        }
+
+        function initializeOverlays() {
+            document.querySelectorAll('.modal-overlay, #side-menu').forEach((element) => {
+                if (!element.classList.contains('show')) {
+                    element.setAttribute('inert', '');
+                    element.setAttribute('aria-hidden', 'true');
+                }
+            });
+        }
 
         let musics = [], difficulties = [], vocals = [], gameChars = [], outsideChars = [], tags = [], originals = [];
         let diffMap = new Map(), vocalMap = new Map(), tagMap = new Map(), origMap = new Map();
         let gameCharMap = new Map(), outCharMap = new Map();
+        // False when any DB file failed or contained invalid elements. While
+        // incomplete, stored playlist tracks that cannot be resolved are
+        // preserved instead of being destructively normalized away.
+        let dataComplete = true;
 
         // --- Performance indexes/cache ---
         // 楽曲データ自体は不変として扱い、検索・絞り込み・ソートで再計算しない。
@@ -2391,9 +2493,6 @@
         const RENDER_ROOT_MARGIN = '900px';
 
         let playlistPickerRenderDebounceTimer = null;
-        let pNextAudioPrefetch = null;
-        let pNextAudioPrefetchUrl = '';
-        let pNextAudioPrefetchTimer = null;
 
         let currentLayout = 'layout-3';
         let searchTerm = '';
@@ -2442,6 +2541,7 @@
 
         const PLAYLIST_STORAGE_KEY = 'sekaiMusicPlaylists_v1';
         const PLAYBACK_SETTINGS_STORAGE_KEY = 'sekaiMusicPlaybackSettings_v1';
+        const PLAYBACK_STATE_KEY = 'sekaiMusicPlaybackState_v1';
         const DEFAULT_PLAYLIST_ID = 'default-all';
         let playlists = [];
         let activePlaylistId = DEFAULT_PLAYLIST_ID;
@@ -2459,21 +2559,18 @@
             ? safeStorage.get(`${PLAYBACK_SETTINGS_STORAGE_KEY}:repeat`)
             : 'none';
 
-        const pAudio = new Audio();
-        pAudio.preload = 'none';
-        pAudio.playsInline = true;
-        let pCurrentMusic = null;
-        let pCurrentVocal = null;
-        let pIsSeeking = false; 
-        let pAudioRetryCount = 0;
-
-        const mAudio = new Audio();
-        mAudio.preload = 'none';
-        mAudio.playsInline = true;
-        let mCurrentMusic = null;
-        let mCurrentVocal = null;
-        let mIsSeeking = false;
-        let mAudioRetryCount = 0;
+        // PlaybackEngine owns the single audible audio element. currentMusic /
+        // currentVocal mirror its current entry for display; modalMusic /
+        // modalVocal are only the detail modal's selection and never imply a
+        // second player.
+        let playbackEngine = null;
+        let currentMusic = null;
+        let currentVocal = null;
+        let modalMusic = null;
+        let modalVocal = null;
+        let playerIsSeeking = false;
+        let modalIsSeeking = false;
+        let lastPositionUiUpdate = 0;
 
         let skipSilence = safeStorage.get('skipSilence') === 'true';
         let defaultVocalPref = normalizeDefaultVocalPref(safeStorage.get('defaultVocalPref'));
@@ -2563,6 +2660,7 @@
                     const item = TAG_DEF[idx];
                     const active = !!item && (item.id === 'all' ? allSelected : !allSelected && draftActiveTag.has(item.id));
                     chip.classList.toggle('active', active);
+                    setPressed(chip, active);
                 });
             }
 
@@ -2570,20 +2668,26 @@
             if (writtenContainer) {
                 writtenContainer.querySelectorAll('.chip').forEach((chip, idx) => {
                     const item = WRITTEN_DEF[idx];
-                    chip.classList.toggle('active', !!item && item.id === draftActiveWritten);
+                    const active = !!item && item.id === draftActiveWritten;
+                    chip.classList.toggle('active', active);
+                    setPressed(chip, active);
                 });
             }
 
             const gChars = document.querySelectorAll('#game-char-filters .char-item');
             gChars.forEach((chip, idx) => {
                 const item = gameChars[idx];
-                chip.classList.toggle('active', !!item && draftSelectedChars.has(`game_${item.id}`));
+                const active = !!item && draftSelectedChars.has(`game_${item.id}`);
+                chip.classList.toggle('active', active);
+                setPressed(chip, active);
             });
 
             const oChars = document.querySelectorAll('#outside-char-filters .chip');
             oChars.forEach((chip, idx) => {
                 const item = outsideChars[idx];
-                chip.classList.toggle('active', !!item && draftSelectedChars.has(`outside_${item.id}`));
+                const active = !!item && draftSelectedChars.has(`outside_${item.id}`);
+                chip.classList.toggle('active', active);
+                setPressed(chip, active);
             });
         }
 
@@ -2615,6 +2719,7 @@
                     const item = TAG_DEF[idx];
                     const active = !!item && (item.id === 'all' ? allSelected : !allSelected && p_draftActiveTag.has(item.id));
                     chip.classList.toggle('active', active);
+                    setPressed(chip, active);
                 });
             }
 
@@ -2622,20 +2727,26 @@
             if (writtenContainer) {
                 writtenContainer.querySelectorAll('.chip').forEach((chip, idx) => {
                     const item = WRITTEN_DEF[idx];
-                    chip.classList.toggle('active', !!item && item.id === p_draftActiveWritten);
+                    const active = !!item && item.id === p_draftActiveWritten;
+                    chip.classList.toggle('active', active);
+                    setPressed(chip, active);
                 });
             }
 
             const gChars = document.querySelectorAll('#p-game-char-filters .char-item');
             gChars.forEach((chip, idx) => {
                 const item = gameChars[idx];
-                chip.classList.toggle('active', !!item && p_draftSelectedChars.has(`game_${item.id}`));
+                const active = !!item && p_draftSelectedChars.has(`game_${item.id}`);
+                chip.classList.toggle('active', active);
+                setPressed(chip, active);
             });
 
             const oChars = document.querySelectorAll('#p-outside-char-filters .chip');
             oChars.forEach((chip, idx) => {
                 const item = outsideChars[idx];
-                chip.classList.toggle('active', !!item && p_draftSelectedChars.has(`outside_${item.id}`));
+                const active = !!item && p_draftSelectedChars.has(`outside_${item.id}`);
+                chip.classList.toggle('active', active);
+                setPressed(chip, active);
             });
         }
 
@@ -2695,8 +2806,8 @@
             p_sortDiff = p_draftSortDiff;
             saveActivePlaylistPlayerSettings();
             document.getElementById('p-filter-panel').classList.remove('show');
-            if (pCurrentMusic) updatePlayerPageInfo();
-            else renderPlayerList();
+            renderPlayerList();
+            updatePlayerPageInfo();
         }
 
         function openListPanel() {
@@ -2786,15 +2897,17 @@
             };
         }
 
-        function normalizePlaylistTracks(rawTracks, rawSongIds) {
+        function normalizePlaylistTracks(rawTracks, rawSongIds, preserveUnknown = !dataComplete) {
             const result = [];
             const seen = new Set();
             const addTrack = (songId, vocalKey) => {
                 const sid = String(songId || '');
                 const vk = String(vocalKey || '');
-                if (!sid || !musicIdSet.has(sid) || !vk) return;
-                const vocal = getVocalByKey(sid, vk);
-                if (!vocal) return;
+                if (!sid || !vk) return;
+                if (!preserveUnknown) {
+                    if (!musicIdSet.has(sid)) return;
+                    if (!getVocalByKey(sid, vk)) return;
+                }
                 const key = makePlaylistTrackKey(sid, vk);
                 if (seen.has(key)) return;
                 seen.add(key);
@@ -2809,6 +2922,7 @@
             }
 
             // 旧形式(songIdsのみ)は従来どおり各曲のデフォルトボーカルとして移行する。
+            // データ不完全時に解決できない旧形式IDは、呼び出し側でsongIdsとして保持する。
             if (result.length === 0 && Array.isArray(rawSongIds)) {
                 rawSongIds.map(String).forEach(songId => {
                     const music = musicById.get(songId);
@@ -2834,21 +2948,24 @@
             const id = raw.id ? String(raw.id) : `playlist-${Date.now()}-${index}`;
             const isDefault = id === DEFAULT_PLAYLIST_ID || raw.default === true;
             const ids = Array.isArray(raw.songIds) ? raw.songIds.map(String) : [];
-            const legacySongIds = [...new Set(ids)].filter(id2 => musicIdSet.has(id2));
-            const tracks = isDefault ? [] : normalizePlaylistTracks(raw.tracks, legacySongIds);
+            const legacySongIds = [...new Set(ids)].filter(id2 => !dataComplete || musicIdSet.has(id2));
+            const tracks = normalizePlaylistTracks(raw.tracks, legacySongIds);
+            const derivedSongIds = [...new Set(tracks.map(t => t.songId).map(String))];
             const songIds = isDefault
                 ? musics.map(m => String(m.id))
-                : [...new Set((tracks.length ? tracks.map(t => t.songId) : legacySongIds).map(String))].filter(id2 => musicIdSet.has(id2));
+                : dataComplete
+                    ? derivedSongIds.filter(id2 => musicIdSet.has(id2))
+                    : [...new Set([...derivedSongIds, ...legacySongIds])];
             const validOperators = ['and', 'or', 'nand', 'nor'];
             const validSortKeys = ['id', 'title', 'publishedAt', 'level'];
             const validDiffs = ['easy', 'normal', 'hard', 'expert', 'master', 'append'];
             return {
                 id: isDefault ? DEFAULT_PLAYLIST_ID : id,
-                name: isDefault ? '全曲' : (String(raw.name || '').trim() || '新しい再生リスト'),
+                name: String(raw.name || '').trim() || (isDefault ? '全曲' : '新しい再生リスト'),
                 default: isDefault,
                 songIds,
                 tracks,
-                searchTerm: String(raw.searchTerm || '').trim().toLowerCase(),
+                searchTerm: String(raw.searchTerm || '').trim(),
                 searchOperator: validOperators.includes(raw.searchOperator) ? raw.searchOperator : 'and',
                 publishedFrom: String(raw.publishedFrom || ''),
                 publishedTo: String(raw.publishedTo || ''),
@@ -2865,16 +2982,49 @@
 
         function loadPlaylists() {
             let stored = [];
-            try {
-                const raw = safeStorage.get(PLAYLIST_STORAGE_KEY);
-                if (raw) stored = JSON.parse(raw);
-            } catch (e) {
-                stored = [];
+            const raw = safeStorage.get(PLAYLIST_STORAGE_KEY);
+            if (raw) {
+                try {
+                    const parsed = JSON.parse(raw);
+                    if (!Array.isArray(parsed)) throw new Error('stored playlists are not an array');
+                    stored = parsed;
+                } catch (e) {
+                    // Keep the original bytes for manual recovery before treating
+                    // the stored value as empty.
+                    safeStorage.set(`${PLAYLIST_STORAGE_KEY}:corrupt-backup`, raw);
+                    stored = [];
+                }
             }
-            const normalized = Array.isArray(stored) ? stored.map(normalizeStoredPlaylist).filter(Boolean) : [];
-            const custom = normalized.filter(p => p.id !== DEFAULT_PLAYLIST_ID && !p.default);
-            const storedDefault = normalized.find(p => p.id === DEFAULT_PLAYLIST_ID || p.default);
-            const defaultPlaylist = storedDefault || createDefaultPlaylist();
+            const normalized = stored.map(normalizeStoredPlaylist).filter(Boolean);
+            const seenIds = new Set();
+            const custom = [];
+            let defaultPlaylist = null;
+            const makeUniqueId = () => {
+                let id = makePlaylistId();
+                while (seenIds.has(id)) id = makePlaylistId();
+                return id;
+            };
+            normalized.forEach((playlist) => {
+                if (playlist.id === DEFAULT_PLAYLIST_ID && !defaultPlaylist) {
+                    defaultPlaylist = playlist;
+                    seenIds.add(DEFAULT_PLAYLIST_ID);
+                    return;
+                }
+                let next = playlist;
+                if (next.id === DEFAULT_PLAYLIST_ID || next.default) {
+                    next = {
+                        ...next,
+                        id: makeUniqueId(),
+                        default: false,
+                        name: next.name && next.name !== '全曲' ? next.name : '新しい再生リスト'
+                    };
+                } else if (seenIds.has(next.id)) {
+                    next = { ...next, id: makeUniqueId() };
+                }
+                seenIds.add(next.id);
+                custom.push(next);
+            });
+            if (!defaultPlaylist) defaultPlaylist = createDefaultPlaylist();
             defaultPlaylist.id = DEFAULT_PLAYLIST_ID;
             defaultPlaylist.default = true;
             defaultPlaylist.name = '全曲';
@@ -2886,24 +3036,32 @@
             // The next real save persists any migrated form.
         }
 
-        let savePlaylistsFailureAlerted = false;
+        let savePlaylistsFailureNotified = false;
         function savePlaylists() {
             playlistTrackListCache.clear();
             // 保存前にカスタム再生リストのsongIdsをtracksから同期し、旧形式との互換性も維持する。
+            // データ不完全時は未知トラック/IDを保持し、破壊的な正規化をしない。
             playlists.forEach(playlist => {
                 if (playlist.default) {
                     playlist.songIds = musics.map(m => String(m.id));
                     playlist.tracks = [];
                 } else if (Array.isArray(playlist.tracks)) {
-                    playlist.tracks = normalizePlaylistTracks(playlist.tracks, []).map(t => ({ ...t }));
-                    playlist.songIds = [...new Set(playlist.tracks.map(t => t.songId))];
+                    const previousSongIds = Array.isArray(playlist.songIds)
+                        ? playlist.songIds.map(String)
+                        : [];
+                    playlist.tracks = normalizePlaylistTracks(playlist.tracks, [], !dataComplete)
+                        .map(t => ({ ...t }));
+                    const derivedSongIds = [...new Set(playlist.tracks.map(t => t.songId))];
+                    playlist.songIds = dataComplete
+                        ? derivedSongIds
+                        : [...new Set([...derivedSongIds, ...previousSongIds])];
                 }
             });
             if (safeStorage.set(PLAYLIST_STORAGE_KEY, JSON.stringify(playlists))) return true;
             console.warn('savePlaylists: storage write failed');
-            if (!savePlaylistsFailureAlerted) {
-                savePlaylistsFailureAlerted = true;
-                alert('再生リストの保存に失敗しました。ブラウザのストレージ容量や設定を確認してください。');
+            if (!savePlaylistsFailureNotified) {
+                savePlaylistsFailureNotified = true;
+                showToast('再生リストの保存に失敗しました。ブラウザのストレージ容量や設定を確認してください。');
             }
             return false;
         }
@@ -3065,13 +3223,9 @@
             return playlists.find(p => p.id === playingPlaylistId) || null;
         }
 
-        function getPlayingPlaylistTrackList() {
-            return getPlaylistTrackList(getPlayingPlaylist());
-        }
-
         function getCurrentPlayerTrackKey() {
-            if (!pCurrentMusic || !pCurrentVocal) return null;
-            return makePlaylistTrackKey(pCurrentMusic.id, pCurrentVocal);
+            if (!currentMusic || !currentVocal) return null;
+            return makePlaylistTrackKey(currentMusic.id, currentVocal);
         }
 
         function showPlaylistSelectionView() {
@@ -3117,7 +3271,7 @@
             renderPlayerList();
 
             // 別の再生リストを閲覧している間は、メインプレイヤーを「未選択」にする。
-            // 実際の再生状態(pCurrentMusic / playingPlaylistId)は保持し、ミニプレイヤーから復帰できるようにする。
+            // 実際の再生状態(currentMusic / playingPlaylistId)は保持し、ミニプレイヤーから復帰できるようにする。
             // updatePlayerPageInfo() no longer rebuilds the lists, so this single
             // call cannot double-render (renderPlayerList above is the only build).
             updatePlayerPageInfo();
@@ -3215,11 +3369,11 @@
             playlists = playlists.filter(p => p.id !== id);
             savePlaylists();
             if (wasPlaying) {
+                cancelSpeechJob(true);
+                if (playbackEngine) playbackEngine.stop({ clearQueue: true });
                 playingPlaylistId = null;
-                try { pAudio.pause(); } catch (e) {}
-                pCurrentMusic = null;
-                pCurrentVocal = null;
-                cancelPlayerSpeech();
+                currentMusic = null;
+                currentVocal = null;
             }
             if (wasActive) activePlaylistId = DEFAULT_PLAYLIST_ID;
             if (wasActiveView) { showPlaylistSelectionView(); return; }
@@ -3252,14 +3406,13 @@
             if (search) search.value = '';
             renderPlaylistPickerList();
             if (!modal.classList.contains('show')) lockBodyScroll();
-            modal.classList.add('show');
-            requestAnimationFrame(() => input.focus());
+            setOverlayOpen(modal, true, input);
         }
 
         function closePlaylistPicker() {
             const modal = document.getElementById('playlist-picker-modal');
             if (!modal || !modal.classList.contains('show')) return;
-            modal.classList.remove('show');
+            setOverlayOpen(modal, false);
             releaseBodyScroll();
         }
 
@@ -3372,9 +3525,9 @@
                 playlistPickerRenderDebounceTimer = null;
             }
 
-            const term = playlistPickerSearchTerm.trim().toLowerCase();
-            const visible = term
-                ? musics.filter(m => m._pickerSearchText.includes(term))
+            const terms = normalizeSearchText(playlistPickerSearchTerm).split(/\s+/).filter(Boolean);
+            const visible = terms.length
+                ? musics.filter(m => terms.every(term => m._pickerSearchText.includes(term)))
                 : musics;
 
             disconnectProgressiveObserver(playlistPickerRenderState);
@@ -3446,7 +3599,16 @@
                 const parsed = parsePlaylistTrackKey(key);
                 if (!parsed) return;
                 const vocal = getVocalByKey(parsed.songId, parsed.vocalKey);
-                if (!vocal) return;
+                if (!vocal) {
+                    if (!dataComplete && parsed.songId && parsed.vocalKey) {
+                        const preservedKey = makePlaylistTrackKey(parsed.songId, parsed.vocalKey);
+                        if (!seen.has(preservedKey)) {
+                            seen.add(preservedKey);
+                            tracks.push({ songId: parsed.songId, vocalKey: parsed.vocalKey });
+                        }
+                    }
+                    return;
+                }
                 const normalizedKey = makePlaylistTrackKey(parsed.songId, vocal);
                 if (seen.has(normalizedKey)) return;
                 seen.add(normalizedKey);
@@ -3459,7 +3621,7 @@
             const nameInput = document.getElementById('playlist-name-input');
             const name = (nameInput?.value || '').trim();
             if (!name && playlistPickerMode === 'create') {
-                alert('再生リスト名を入力してください。');
+                showToast('再生リスト名を入力してください。');
                 nameInput?.focus();
                 return;
             }
@@ -3505,13 +3667,8 @@
             savePlaylists();
             closePlaylistPicker();
             if (playlistPickerReturnView === 'active' && activePlaylistId === target.id) {
-                const currentKey = getCurrentPlayerTrackKey();
-                if (currentKey && !target.tracks.some(t => makePlaylistTrackKey(t.songId, t.vocalKey) === currentKey)) {
-                    pAudio.pause();
-                    pCurrentMusic = null;
-                    pCurrentVocal = null;
-                    cancelPlayerSpeech();
-                }
+                // The playing queue is a snapshot: editing this list does not
+                // stop or reorder playback.
                 showActivePlaylistView();
             } else {
                 renderPlaylistSelection();
@@ -3600,7 +3757,6 @@
                 textarea.readOnly = true;
                 copyBtn.style.display = 'inline-flex';
                 importBtn.style.display = 'none';
-                requestAnimationFrame(() => textarea.select());
             } else {
                 title.textContent = '再生リストをインポート';
                 help.textContent = '共有されたBase64文字列を貼り付けてください。現在の再生リストは上書きされず、新しい再生リストとして追加されます。';
@@ -3610,14 +3766,14 @@
                 importBtn.style.display = 'inline-flex';
             }
             if (!modal.classList.contains('show')) lockBodyScroll();
-            modal.classList.add('show');
-            if (playlistShareMode === 'import') requestAnimationFrame(() => textarea.focus());
+            setOverlayOpen(modal, true, textarea);
+            if (playlistShareMode === 'export') requestAnimationFrame(() => textarea.select());
         }
 
         function closePlaylistShareModal() {
             const modal = document.getElementById('playlist-share-modal');
             if (modal && modal.classList.contains('show')) {
-                modal.classList.remove('show');
+                setOverlayOpen(modal, false);
                 releaseBodyScroll();
             }
             playlistShareTargetId = null;
@@ -3635,19 +3791,23 @@
                     textarea.select();
                     if (!document.execCommand('copy')) throw new Error('copy failed');
                 }
-                alert('共有用のBase64文字列をコピーしました。');
+                showToast('共有用のBase64文字列をコピーしました。');
             } catch (e) {
                 textarea.focus();
                 textarea.select();
-                alert('自動コピーに失敗しました。選択された文字列を手動でコピーしてください。');
+                showToast('自動コピーに失敗しました。選択された文字列を手動でコピーしてください。');
             }
         }
 
         function importPlaylistFromShareCode() {
             const textarea = document.getElementById('playlist-share-textarea');
             const rawInput = normalizeBase64Input(textarea?.value);
+            if (!dataComplete) {
+                showToast('データの一部が読み込めていないため、インポートできません。再読み込みしてからお試しください。');
+                return;
+            }
             if (!rawInput) {
-                alert('共有用のBase64文字列を入力してください。');
+                showToast('共有用のBase64文字列を入力してください。');
                 textarea?.focus();
                 return;
             }
@@ -3690,10 +3850,10 @@
                 const missingMessage = missingCount > 0
                     ? `\n${missingCount}曲は現在のデータベースに存在しない、または利用できるボーカル情報がないため除外されました。`
                     : '';
-                alert(`「${normalized.name}」をインポートしました。${missingMessage}`);
+                showToast(`「${normalized.name}」をインポートしました。${missingMessage}`);
             } catch (e) {
                 console.error('Playlist import failed:', e);
-                alert('共有データを読み込めませんでした。Base64文字列が正しいか確認してください。');
+                showToast('共有データを読み込めませんでした。Base64文字列が正しいか確認してください。');
             }
         }
 
@@ -3726,8 +3886,6 @@
         }
 
         let speechInfoSettings = loadSpeechSettings();
-        let pSpeechAnnouncePending = false;
-        let pSpeechAnnouncedForCurrentTrack = false;
 
         const TAG_DEF = [
             { id: 'all', icon: 'apps', label: '全て' },
@@ -3755,6 +3913,7 @@
                 if(!btn) return;
                 if (isShuffle) btn.classList.add('active');
                 else btn.classList.remove('active');
+                setPressed(btn, isShuffle);
                 btn.title = isShuffle ? "シャッフル (オン)" : "シャッフル (オフ)";
             });
 
@@ -3783,6 +3942,7 @@
                 if(!btn) return;
                 if(isActive) btn.classList.add('active');
                 else btn.classList.remove('active');
+                setPressed(btn, isActive);
                 btn.title = titleText;
             });
             [repeatIcon].forEach(icon => {
@@ -3792,6 +3952,7 @@
 
         function toggleShuffle() {
             isShuffle = !isShuffle;
+            if (playbackEngine) playbackEngine.setShuffle(isShuffle);
             saveGlobalPlaybackSettings();
             updateRepeatShuffleUI();
         }
@@ -3804,6 +3965,7 @@
             } else {
                 repeatMode = 'all';
             }
+            if (playbackEngine) playbackEngine.setRepeatMode(repeatMode);
             saveGlobalPlaybackSettings();
             updateRepeatShuffleUI();
         }
@@ -3821,17 +3983,22 @@
                 const textParts = [m.title, m.pronunciation, m.lyricist, m.composer, m.arranger];
                 const vocalText = (vocalMap.get(m.id) || []).map(getVocalDisplayName).join(' ');
                 // Search covers id + vocal names too, exactly like the picker search.
-                m._searchText = [...textParts, String(m.id), vocalText].map(v => String(v ?? '')).join(' ').toLowerCase();
+                m._searchText = normalizeSearchText([...textParts, String(m.id), vocalText].map(v => String(v ?? '')).join(' '));
                 m._pickerSearchText = m._searchText;
                 m._sortTitle = String(m.pronunciation || m.title || '');
                 m._publishedAt = m.publishedAt || 0;
                 m._tagSet = new Set((tagMap.get(m.id) || []).map(String));
                 m._characterKeys = new Set();
-                (vocalMap.get(m.id) || []).forEach(v => {
-                    (v.characters || []).forEach(c => {
+                m._vocalCharacterKeySets = (vocalMap.get(m.id) || []).map(v => {
+                    const keys = new Set();
+                    (Array.isArray(v.characters) ? v.characters : []).forEach(c => {
+                        if (!c || typeof c !== 'object') return;
                         const type = c.characterType === 'game_character' ? 'game' : 'outside';
-                        m._characterKeys.add(`${type}_${c.characterId}`);
+                        const key = `${type}_${c.characterId}`;
+                        keys.add(key);
+                        m._characterKeys.add(key);
                     });
+                    return keys;
                 });
                 m._difficultyLevels = Object.create(null);
                 const d = diffMap.get(m.id) || {};
@@ -3916,40 +4083,75 @@
             const loadingEl = document.getElementById('loading');
             let loaded = false;
             try {
+                initializeOverlays();
+                if (typeof window.PlaybackEngine !== 'function') {
+                    showLoadingFailure('再生エンジンの読み込みに失敗しました。再読み込みしてください。');
+                    return;
+                }
+                createPlaybackEngine();
+                initializeSpeechAnnouncer();
+
                 const fetchJson = async (url) => {
                     let lastError = null;
                     for (let attempt = 0; attempt < 2; attempt++) {
+                        let retryable = false;
                         try {
                             const signal = (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function')
                                 ? AbortSignal.timeout(15000) : undefined;
-                            const response = await fetch(url, signal ? { signal } : undefined);
-                            if (!response.ok) throw new Error(`HTTP ${response.status}: ${url}`);
-                            return await response.json();
+                            let response;
+                            try {
+                                response = await fetch(url, signal ? { signal } : undefined);
+                            } catch (e) {
+                                retryable = true;
+                                throw e;
+                            }
+                            if (!response.ok) {
+                                const error = new Error(`HTTP ${response.status}: ${url}`);
+                                error.status = response.status;
+                                retryable = response.status >= 500;
+                                throw error;
+                            }
+                            try {
+                                return await response.json();
+                            } catch (e) {
+                                // Truncated/corrupt JSON may be transient.
+                                retryable = true;
+                                throw e;
+                            }
                         } catch (e) {
                             lastError = e;
+                            if (attempt === 0 && retryable) {
+                                await new Promise(resolve => setTimeout(resolve, 350));
+                                continue;
+                            }
+                            break;
                         }
                     }
                     throw lastError;
                 };
+                const isObject = (value) => !!value && typeof value === 'object' && !Array.isArray(value);
                 const FILES = [
-                    ['musics', 'musics.json'],
-                    ['difficulties', 'musicDifficulties.json'],
-                    ['vocals', 'musicVocals.json'],
-                    ['gameChars', 'gameCharacters.json'],
-                    ['outsideChars', 'outsideCharacters.json'],
-                    ['tags', 'musicTags.json'],
-                    ['originals', 'musicOriginals.json']
+                    ['musics', 'musics.json', (v) => isObject(v) && v.id != null && typeof v.title === 'string'],
+                    ['difficulties', 'musicDifficulties.json', (v) => isObject(v) && v.musicId != null && typeof v.musicDifficulty === 'string'],
+                    ['vocals', 'musicVocals.json', (v) => isObject(v) && v.musicId != null && typeof v.assetbundleName === 'string' && (v.characters == null || Array.isArray(v.characters))],
+                    ['gameChars', 'gameCharacters.json', (v) => isObject(v) && v.id != null],
+                    ['outsideChars', 'outsideCharacters.json', (v) => isObject(v) && v.id != null],
+                    ['tags', 'musicTags.json', (v) => isObject(v) && v.musicId != null && v.musicTag != null],
+                    ['originals', 'musicOriginals.json', (v) => isObject(v) && v.musicId != null && typeof v.videoLink === 'string']
                 ];
                 const results = await Promise.allSettled(
                     FILES.map(([, file]) => fetchJson(`${DB_BASE}/${file}`))
                 );
                 const failedFiles = [];
                 const values = results.map((r, i) => {
+                    const [, file, validate] = FILES[i];
                     if (r.status !== 'fulfilled' || !Array.isArray(r.value)) {
-                        failedFiles.push(FILES[i][1]);
+                        failedFiles.push(file);
                         return [];
                     }
-                    return r.value;
+                    const filtered = r.value.filter(validate);
+                    if (filtered.length !== r.value.length) failedFiles.push(file);
+                    return filtered;
                 });
                 // musics.json is required: without it there is nothing to show.
                 if (results[0].status !== 'fulfilled' || !Array.isArray(results[0].value)) {
@@ -3957,6 +4159,7 @@
                     showLoadingFailure('データの読み込みに失敗しました。通信状況を確認して再試行してください。');
                     return;
                 }
+                dataComplete = failedFiles.length === 0;
                 [musics, difficulties, vocals, gameChars, outsideChars, tags, originals] = values;
 
                 difficulties.forEach(d => {
@@ -3987,6 +4190,9 @@
                 updateRepeatShuffleUI();
                 renderList();
                 renderPlayerList();
+                restorePlaybackState();
+                syncPlaybackUI();
+                updatePositionUI(true);
                 loaded = true;
                 if (failedFiles.length > 0) showDataWarningBanner(failedFiles);
             } catch (err) {
@@ -3997,8 +4203,9 @@
             }
         }
         const getJacketUrl = (id) => {
-            if (!id) return 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
-            const pad = String(id).padStart(3, '0');
+            const numericId = Number(id);
+            if (!Number.isFinite(numericId) || numericId <= 0) return TRANSPARENT_GIF;
+            const pad = String(Math.trunc(numericId)).padStart(3, '0');
             return `${ASSET_BASE}/music/jacket/jacket_s_${pad}/jacket_s_${pad}.webp`;
         };
 
@@ -4166,6 +4373,7 @@
             speechInfoSettings.order = next;
             saveSpeechSettings();
             renderSpeechOrder();
+            onSpeechSettingsChanged();
         }
 
         function saveSpeechSettings() {
@@ -4174,41 +4382,26 @@
             } catch (e) {}
         }
 
-        // ---- Player speech controller -------------------------------------------------
-        // Safari/iOS では、最初の speechSynthesis.speak() を「再生ボタン等の
-        // ユーザー操作そのもの」の同期処理で発行できるかどうかが重要になる。
-        // 再生イベント(play)は非同期イベントのため、そこで初回 speak() を行うだけでは
-        // 「設定を変更したときだけ話す」という症状になり得る。
-        let pSpeechStartWatchTimer = null;
-        let pSpeechRetryTimer = null;
-        let pSpeechUnlockTimer = null;
-        let pSpeechAttemptCount = 0;
-        let pSpeechUtteranceId = 0;
-        let pSpeechActiveJobId = 0;
-        let pSpeechJobQueued = false;
-        let pSpeechControllerInitialized = false;
-        let pSpeechUnlocked = false;
-        let pSpeechUnlockInProgress = false;
+        // ---- Speech announcer -------------------------------------------------
+        // Announcements preserve the existing timing (track start / track end),
+        // content, item order, rate and Japanese-voice preference. Internally,
+        // however, speech is only a best-effort side effect of playback:
+        // the engine calls audio.play() first, then this code reacts. Speech
+        // completion, retries and watchdogs never delay or advance a track.
+        // Background playback also attempts announcements; hiding the page
+        // does not cancel a speaking or scheduled announcement.
+        let speechJob = null;
+        let speechJobSequence = 0;
+        let speechUnlocked = false;
+        let speechUnlockInProgress = false;
+        let speechUnlockTimer = null;
+        let speechAnnouncerInitialized = false;
+        let speechFreshJobOnNextPlay = false;
 
-        const PLAYER_SPEECH_MAX_ATTEMPTS = 4;
-        const PLAYER_SPEECH_START_GRACE_MS = 1600;
-        const PLAYER_SPEECH_START_TIMEOUT_MS = 6500;
-        const PLAYER_SPEECH_RETRY_DELAYS = [250, 600, 1000];
-
-        function clearPlayerSpeechTimers() {
-            if (pSpeechStartWatchTimer !== null) {
-                clearTimeout(pSpeechStartWatchTimer);
-                pSpeechStartWatchTimer = null;
-            }
-            if (pSpeechRetryTimer !== null) {
-                clearTimeout(pSpeechRetryTimer);
-                pSpeechRetryTimer = null;
-            }
-            if (pSpeechUnlockTimer !== null) {
-                clearTimeout(pSpeechUnlockTimer);
-                pSpeechUnlockTimer = null;
-            }
-        }
+        const SPEECH_MAX_ATTEMPTS = 4;
+        const SPEECH_START_GRACE_MS = 1600;
+        const SPEECH_START_TIMEOUT_MS = 6500;
+        const SPEECH_RETRY_DELAYS = [250, 600, 1000];
 
         function getSpeechSynthesis() {
             if (!('speechSynthesis' in window)) return null;
@@ -4217,14 +4410,7 @@
             return synthesis;
         }
 
-        function resumePlayerSpeechSynthesis() {
-            const synthesis = getSpeechSynthesis();
-            if (!synthesis) return false;
-            try { synthesis.resume?.(); } catch (e) {}
-            return true;
-        }
-
-        function isPlayerUserGestureActive() {
+        function isUserGestureActive() {
             try {
                 return !!window.navigator?.userActivation?.isActive;
             } catch (e) {
@@ -4232,115 +4418,8 @@
             }
         }
 
-        // ユーザー操作中に「実際の文章」を音量0で一度だけ発話させ、
-        // iOS/Safariの音声合成エンジンを初期化する。ゼロ幅文字だけのダミー発話は
-        // Safari側で発話ジョブとして扱われないケースがあるため使用しない。
-        function unlockPlayerSpeechFromUserGesture() {
-            if (pSpeechUnlocked || pSpeechUnlockInProgress) {
-                resumePlayerSpeechSynthesis();
-                return pSpeechUnlocked;
-            }
-
-            const synthesis = getSpeechSynthesis();
-            if (!synthesis || typeof SpeechSynthesisUtterance === 'undefined') return false;
-            if (!isPlayerUserGestureActive()) return false;
-
-            const parts = buildPlayerSpeechParts();
-            const unlockText = parts.join(' ') || '読み上げを開始します。';
-            pSpeechUnlockInProgress = true;
-
-            try {
-                synthesis.cancel();
-            } catch (e) {}
-            resumePlayerSpeechSynthesis();
-
-            const unlockUtterance = new SpeechSynthesisUtterance(unlockText);
-            unlockUtterance.lang = 'ja-JP';
-            unlockUtterance.rate = Math.max(0.75, Math.min(1.25, speechInfoSettings.rate || 1.0));
-            unlockUtterance.pitch = 0.95;
-            unlockUtterance.volume = 0;
-            const voice = getPreferredJapaneseVoice();
-            if (voice) unlockUtterance.voice = voice;
-
-            let finished = false;
-            const finish = (success) => {
-                if (finished) return;
-                finished = true;
-                pSpeechUnlockInProgress = false;
-                if (success) pSpeechUnlocked = true;
-            };
-
-            unlockUtterance.onstart = () => finish(true);
-            unlockUtterance.onend = () => finish(true);
-            unlockUtterance.onerror = () => finish(false);
-
-            try {
-                synthesis.speak(unlockUtterance);
-            } catch (e) {
-                finish(false);
-                return false;
-            }
-
-            // Safariがイベントを返さない場合にキューを無期限に残さない。
-            pSpeechUnlockTimer = setTimeout(() => {
-                pSpeechUnlockTimer = null;
-                if (finished) return;
-                try { synthesis.cancel(); } catch (e) {}
-                finish(false);
-            }, 1800);
-
-            return true;
-        }
-
-        function initializePlayerSpeechController() {
-            if (pSpeechControllerInitialized) return;
-            pSpeechControllerInitialized = true;
-
-            const synthesis = getSpeechSynthesis();
-            if (synthesis && typeof synthesis.addEventListener === 'function') {
-                synthesis.addEventListener('voiceschanged', () => {
-                    // 音声一覧の生成後に、未実行の読み上げジョブを再評価する。
-                    if (speechInfoSettings.enabled && pSpeechAnnouncePending && !pAudio.paused) {
-                        scheduleSpeechForCurrentTrack();
-                    }
-                });
-            } else if (synthesis) {
-                synthesis.onvoiceschanged = () => {
-                    if (speechInfoSettings.enabled && pSpeechAnnouncePending && !pAudio.paused) {
-                        scheduleSpeechForCurrentTrack();
-                    }
-                };
-            }
-
-            document.addEventListener('visibilitychange', () => {
-                if (document.visibilityState === 'visible') {
-                    resumePlayerSpeechSynthesis();
-                    if (speechInfoSettings.enabled && pSpeechAnnouncePending && !pAudio.paused) {
-                        scheduleSpeechForCurrentTrack();
-                    }
-                }
-            });
-        }
-
-        function cancelPlayerSpeech() {
-            clearPlayerSpeechTimers();
-            // Also cancel the end-of-track speech/advance timers, or a cancelled
-            // speech could still advance the track later.
-            cancelSpeechSchedule();
-            pSpeechActiveJobId = ++pSpeechUtteranceId;
-            pSpeechJobQueued = false;
-            pSpeechAttemptCount = 0;
-            pSpeechAnnouncedForCurrentTrack = false;
-
-            const synthesis = getSpeechSynthesis();
-            if (synthesis) {
-                try { synthesis.cancel(); } catch (e) {}
-                resumePlayerSpeechSynthesis();
-            }
-        }
-
-        function buildPlayerSpeechParts() {
-            if (!pCurrentMusic) return [];
+        function buildSpeechParts(music, vocal) {
+            if (!music) return [];
             const adjustText = (text) => {
                 if (!text) return '未設定';
                 let t = String(text);
@@ -4351,17 +4430,17 @@
             };
 
             const partMap = {
-                title: () => speechInfoSettings.title ? buildSpeechSentence('タイトル', adjustText(pCurrentMusic.pronunciation || pCurrentMusic.title || '未設定')) : null,
-                musicId: () => speechInfoSettings.musicId ? buildSpeechSentence('楽曲ID', pCurrentMusic.id ?? '未設定') : null,
-                unitTag: () => speechInfoSettings.unitTag ? buildSpeechSentence('ユニットタグ', getTagName(pCurrentMusic.id)) : null,
+                title: () => speechInfoSettings.title ? buildSpeechSentence('タイトル', adjustText(music.pronunciation || music.title || '未設定')) : null,
+                musicId: () => speechInfoSettings.musicId ? buildSpeechSentence('楽曲ID', music.id ?? '未設定') : null,
+                unitTag: () => speechInfoSettings.unitTag ? buildSpeechSentence('ユニットタグ', getTagName(music.id)) : null,
                 credits: () => {
                     if (!speechInfoSettings.credits) return null;
-                    return `作詞、${adjustText(pCurrentMusic.lyricist)}。作曲、${adjustText(pCurrentMusic.composer)}。編曲、${adjustText(pCurrentMusic.arranger)}。`;
+                    return `作詞、${adjustText(music.lyricist)}。作曲、${adjustText(music.composer)}。編曲、${adjustText(music.arranger)}。`;
                 },
-                publishedAt: () => speechInfoSettings.publishedAt ? buildSpeechSentence('公開日時', formatSpeechDate(pCurrentMusic.publishedAt)) : null,
+                publishedAt: () => speechInfoSettings.publishedAt ? buildSpeechSentence('公開日時', formatSpeechDate(music.publishedAt)) : null,
                 vocalCharacters: () => {
                     if (!speechInfoSettings.vocalCharacters) return null;
-                    const names = getMusicVocalCharacterNames(pCurrentVocal);
+                    const names = getMusicVocalCharacterNames(vocal);
                     return buildSpeechSentence('現在再生中の歌唱キャラクター', names.length ? names.join('、') : '未設定');
                 }
             };
@@ -4395,208 +4474,379 @@
             return Math.max(3.0, (time / rate) + startup + punctuationPause);
         }
 
-        let pSpeechEndTimer = null;
-        let pSpeechAdvanceFallbackTimer = null;
-        let pSpeechScheduleToken = 0;
-        let pSpeechTrackEndedWaiting = false;
-
-        function cancelSpeechSchedule() {
-            pSpeechScheduleToken++;
-            if (pSpeechEndTimer !== null) {
-                clearTimeout(pSpeechEndTimer);
-                pSpeechEndTimer = null;
-            }
-            if (pSpeechAdvanceFallbackTimer !== null) {
-                clearTimeout(pSpeechAdvanceFallbackTimer);
-                pSpeechAdvanceFallbackTimer = null;
-            }
+        function clearSpeechJobTimers(job) {
+            if (!job) return;
+            ['retryTimer', 'watchTimer', 'endTimer'].forEach((key) => {
+                if (job[key] !== null) {
+                    clearTimeout(job[key]);
+                    job[key] = null;
+                }
+            });
         }
 
-        function finishSpeechAfterTrackEnd(jobId) {
-            if (jobId !== pSpeechActiveJobId) return;
-            pSpeechTrackEndedWaiting = false;
-            clearPlayerSpeechTimers();
-            pSpeechAdvanceFallbackTimer = setTimeout(() => {
-                pSpeechAdvanceFallbackTimer = null;
-                if (jobId === pSpeechActiveJobId) playNext(true);
-            }, 1200);
-        }
-
-        function retryPlayerSpeech(jobId) {
-            if (jobId !== pSpeechActiveJobId) return false;
-            if (!speechInfoSettings.enabled || !pSpeechAnnouncePending || pSpeechAnnouncedForCurrentTrack) return false;
-            if (!pCurrentMusic || (pAudio.paused && !pSpeechTrackEndedWaiting)) return false;
-            if (pSpeechAttemptCount >= PLAYER_SPEECH_MAX_ATTEMPTS) {
-                if (pSpeechTrackEndedWaiting) finishSpeechAfterTrackEnd(jobId);
-                return false;
+        function cancelSpeechUtterance() {
+            if (speechJob) {
+                clearSpeechJobTimers(speechJob);
+                speechJob.queued = false;
+                speechJob.utterance = null;
             }
-
-            pSpeechRetryTimer = null;
-            return speakPlayerMusicInfo(true, jobId);
-        }
-
-        function speakPlayerMusicInfo(isRetry = false, inheritedJobId = null) {
+            if (speechUnlockTimer !== null) {
+                clearTimeout(speechUnlockTimer);
+                speechUnlockTimer = null;
+            }
+            speechUnlockInProgress = false;
             const synthesis = getSpeechSynthesis();
-            if (!speechInfoSettings.enabled || !pCurrentMusic || !synthesis || typeof SpeechSynthesisUtterance === 'undefined') return false;
+            if (synthesis) {
+                try { synthesis.cancel(); } catch (e) { /* speech must not affect playback */ }
+            }
+        }
 
-            const parts = buildPlayerSpeechParts();
-            if (parts.length === 0) return false;
+        function cancelSpeechJob(discard = false) {
+            cancelSpeechUtterance();
+            if (discard) speechJob = null;
+        }
 
-            // 同じ曲について、すでに speak() 済みのジョブが存在する間は再投入しない。
-            // ユーザー操作直後の speak() と、その直後に発火する audio の play イベントが
-            // 競合して、自分の発話を cancel() してしまうのを防ぐ。
-            if (!isRetry && pSpeechJobQueued) return true;
+        function createSpeechJob(entry, detail) {
+            cancelSpeechJob(true);
+            if (!entry) return null;
+            speechJob = {
+                id: ++speechJobSequence,
+                activationId: detail?.state?.activationId ?? playbackEngine?.state.activationId ?? 0,
+                entryKey: entry.key,
+                attempts: 0,
+                started: false,
+                announced: false,
+                queued: false,
+                utterance: null,
+                retryTimer: null,
+                watchTimer: null,
+                endTimer: null,
+                endStartAt: null
+            };
+            speechFreshJobOnNextPlay = false;
+            return speechJob;
+        }
 
-            if (!isRetry) {
-                clearPlayerSpeechTimers();
-                pSpeechActiveJobId = ++pSpeechUtteranceId;
-                pSpeechAttemptCount = 0;
-                pSpeechAnnouncedForCurrentTrack = false;
-                pSpeechAnnouncePending = true;
-            } else if (inheritedJobId !== null && inheritedJobId !== pSpeechActiveJobId) {
+        function ensureSpeechJob(detail) {
+            const entry = playbackEngine?.currentEntry;
+            if (!entry) return null;
+            const activationId = detail?.state?.activationId ?? playbackEngine.state.activationId;
+            if (speechFreshJobOnNextPlay || !speechJob ||
+                speechJob.entryKey !== entry.key || speechJob.activationId !== activationId) {
+                return createSpeechJob(entry, detail);
+            }
+            return speechJob;
+        }
+
+        function isSpeechJobCurrent(job) {
+            return !!job && speechJob === job && !!playbackEngine &&
+                playbackEngine.currentEntry?.key === job.entryKey &&
+                playbackEngine.state.activationId === job.activationId &&
+                playbackEngine.state.intent === 'playing';
+        }
+
+        function scheduleSpeechRetry(job) {
+            if (!isSpeechJobCurrent(job) || job.announced || job.attempts >= SPEECH_MAX_ATTEMPTS) return false;
+            if (job.retryTimer !== null) clearTimeout(job.retryTimer);
+            const delay = SPEECH_RETRY_DELAYS[Math.min(job.attempts - 1, SPEECH_RETRY_DELAYS.length - 1)] || 250;
+            job.retryTimer = setTimeout(() => {
+                job.retryTimer = null;
+                attemptSpeech(job);
+            }, delay);
+            return true;
+        }
+
+        function attemptSpeech(job) {
+            if (!isSpeechJobCurrent(job) || !speechInfoSettings.enabled ||
+                job.announced || job.queued || job.retryTimer !== null ||
+                job.attempts >= SPEECH_MAX_ATTEMPTS) {
+                return false;
+            }
+            const entry = playbackEngine.currentEntry;
+            const parts = buildSpeechParts(entry?.payload?.music, entry?.payload?.vocal);
+            if (!parts.length) {
+                job.announced = true;
                 return false;
             }
 
-            const jobId = pSpeechActiveJobId;
-            pSpeechAttemptCount += 1;
-            pSpeechJobQueued = true;
+            job.attempts += 1;
+            const synthesis = getSpeechSynthesis();
+            if (!synthesis || typeof SpeechSynthesisUtterance === 'undefined') {
+                scheduleSpeechRetry(job);
+                return false;
+            }
 
-            try { synthesis.cancel(); } catch (e) {}
-            resumePlayerSpeechSynthesis();
+            if (job.endTimer !== null) {
+                clearTimeout(job.endTimer);
+                job.endTimer = null;
+            }
+            if (job.retryTimer !== null) {
+                clearTimeout(job.retryTimer);
+                job.retryTimer = null;
+            }
+            if (speechUnlockTimer !== null) {
+                clearTimeout(speechUnlockTimer);
+                speechUnlockTimer = null;
+            }
+            speechUnlockInProgress = false;
+
+            // Exactly one utterance: replace an unlock/previous utterance.
+            // This runs only after audio.play() has already been called.
+            if (synthesis.speaking || synthesis.pending) {
+                try { synthesis.cancel(); } catch (e) { /* ignore */ }
+            }
 
             const utterance = new SpeechSynthesisUtterance(parts.join(' '));
             utterance.lang = 'ja-JP';
             utterance.rate = Math.max(0.75, Math.min(1.25, speechInfoSettings.rate || 1.0));
             utterance.pitch = 0.95;
             utterance.volume = 1;
-
             const voice = getPreferredJapaneseVoice();
             if (voice) utterance.voice = voice;
 
-            let started = false;
+            job.utterance = utterance;
+            job.queued = true;
+            job.started = false;
             let settled = false;
 
-            const retryOrFinish = () => {
-                if (jobId !== pSpeechActiveJobId || settled) return;
+            const fail = () => {
+                if (settled || !isSpeechJobCurrent(job) || job.utterance !== utterance) return;
                 settled = true;
-                clearPlayerSpeechTimers();
-                pSpeechJobQueued = false;
-                pSpeechAnnouncedForCurrentTrack = false;
-                pSpeechAnnouncePending = true;
-
-                if (pSpeechAttemptCount < PLAYER_SPEECH_MAX_ATTEMPTS && (!pAudio.paused || pSpeechTrackEndedWaiting) && speechInfoSettings.enabled) {
-                    const delay = PLAYER_SPEECH_RETRY_DELAYS[Math.min(pSpeechAttemptCount - 1, PLAYER_SPEECH_RETRY_DELAYS.length - 1)];
-                    pSpeechRetryTimer = setTimeout(() => {
-                        pSpeechRetryTimer = null;
-                        retryPlayerSpeech(jobId);
-                    }, delay);
-                } else if (pSpeechTrackEndedWaiting) {
-                    finishSpeechAfterTrackEnd(jobId);
+                job.queued = false;
+                job.utterance = null;
+                if (job.watchTimer !== null) {
+                    clearTimeout(job.watchTimer);
+                    job.watchTimer = null;
                 }
+                scheduleSpeechRetry(job);
             };
 
             utterance.onstart = () => {
-                if (jobId !== pSpeechActiveJobId) return;
-                started = true;
-                pSpeechUnlocked = true;
-                pSpeechAnnouncedForCurrentTrack = true;
-                pSpeechAnnouncePending = false;
-                clearPlayerSpeechTimers();
-                resumePlayerSpeechSynthesis();
+                if (!isSpeechJobCurrent(job) || job.utterance !== utterance) return;
+                job.started = true;
+                job.announced = true;
+                speechUnlocked = true;
+                if (job.watchTimer !== null) {
+                    clearTimeout(job.watchTimer);
+                    job.watchTimer = null;
+                }
+                if (job.retryTimer !== null) {
+                    clearTimeout(job.retryTimer);
+                    job.retryTimer = null;
+                }
             };
-
             utterance.onend = () => {
-                if (jobId !== pSpeechActiveJobId) return;
+                if (!isSpeechJobCurrent(job) || job.utterance !== utterance) return;
                 settled = true;
-                clearPlayerSpeechTimers();
-                pSpeechJobQueued = false;
-                if (started) {
-                    pSpeechAnnouncedForCurrentTrack = true;
-                    pSpeechAnnouncePending = false;
+                job.queued = false;
+                job.utterance = null;
+                if (job.watchTimer !== null) {
+                    clearTimeout(job.watchTimer);
+                    job.watchTimer = null;
                 }
-                if (pSpeechTrackEndedWaiting) {
-                    pSpeechTrackEndedWaiting = false;
-                    playNext(true);
-                }
+                if (job.started) job.announced = true;
+                else scheduleSpeechRetry(job);
             };
-
             utterance.onerror = () => {
-                if (jobId !== pSpeechActiveJobId) return;
-                retryOrFinish();
+                // A stale job's error does nothing; it can never advance playback.
+                fail();
             };
 
             try {
+                if (synthesis.paused) synthesis.resume();
                 synthesis.speak(utterance);
-                resumePlayerSpeechSynthesis();
             } catch (e) {
-                retryOrFinish();
+                fail();
                 return false;
             }
 
-            const watchStartedAt = Date.now();
-            const watchSpeechStart = () => {
-                pSpeechStartWatchTimer = null;
-                if (jobId !== pSpeechActiveJobId || started || settled || !pSpeechAnnouncePending) return;
-
-                const activeSynthesis = getSpeechSynthesis();
-                if (activeSynthesis) {
-                    try { activeSynthesis.resume?.(); } catch (e) {}
-
-                    if (!activeSynthesis.speaking && !activeSynthesis.pending) {
-                        retryOrFinish();
-                        return;
-                    }
-                }
-
-                if (Date.now() - watchStartedAt >= PLAYER_SPEECH_START_TIMEOUT_MS) {
-                    try { activeSynthesis?.cancel?.(); } catch (e) {}
-                    retryOrFinish();
+            const startedAt = Date.now();
+            const watch = () => {
+                job.watchTimer = null;
+                if (settled || !isSpeechJobCurrent(job) || job.utterance !== utterance ||
+                    job.started || !job.queued) {
                     return;
                 }
-
-                pSpeechStartWatchTimer = setTimeout(watchSpeechStart, PLAYER_SPEECH_START_GRACE_MS);
+                const activeSynthesis = getSpeechSynthesis();
+                if (activeSynthesis && !activeSynthesis.speaking && !activeSynthesis.pending) {
+                    fail();
+                    return;
+                }
+                if (Date.now() - startedAt >= SPEECH_START_TIMEOUT_MS) {
+                    try { activeSynthesis?.cancel(); } catch (e) { /* ignore */ }
+                    fail();
+                    return;
+                }
+                job.watchTimer = setTimeout(watch, SPEECH_START_GRACE_MS);
             };
-            pSpeechStartWatchTimer = setTimeout(watchSpeechStart, PLAYER_SPEECH_START_GRACE_MS);
-
+            job.watchTimer = setTimeout(watch, SPEECH_START_GRACE_MS);
             return true;
         }
 
-        function scheduleSpeechForCurrentTrack() {
-            cancelSpeechSchedule();
-            if (!speechInfoSettings.enabled || !pCurrentMusic || !pAudio || pAudio.paused) return;
-            if (pSpeechAnnouncedForCurrentTrack || !pSpeechAnnouncePending || pSpeechJobQueued) return;
-
-            initializePlayerSpeechController();
-            resumePlayerSpeechSynthesis();
-
-            if (speechInfoSettings.timing === 'start') {
-                speakPlayerMusicInfo();
-                return;
+        function speechEndStartAt(job) {
+            if (job.endStartAt !== null) return job.endStartAt;
+            const audio = playbackEngine?.audio;
+            if (!audio || !Number.isFinite(audio.duration) || audio.duration <= 0) return null;
+            const entry = playbackEngine.currentEntry;
+            const parts = buildSpeechParts(entry?.payload?.music, entry?.payload?.vocal);
+            if (!parts.length) {
+                job.endStartAt = -1;
+                return job.endStartAt;
             }
-
-            const duration = pAudio.duration;
-            if (!Number.isFinite(duration) || duration <= 0) return;
-
-            const parts = buildPlayerSpeechParts();
-            if (!parts.length) return;
-            const speechText = parts.join(' ');
-            const estimate = estimateSpeechDuration(speechText);
+            const estimate = estimateSpeechDuration(parts.join(' '));
             const safetyBuffer = Math.max(2.5, Math.min(6.0, estimate * 0.35));
-            const startAt = Math.max(0, duration - estimate - safetyBuffer);
-            const remaining = startAt - pAudio.currentTime;
-            const token = ++pSpeechScheduleToken;
+            job.endStartAt = Math.max(0, audio.duration - estimate - safetyBuffer);
+            return job.endStartAt;
+        }
 
-            if (remaining <= 0) {
-                speakPlayerMusicInfo();
-                return;
+        function scheduleEndSpeech(job) {
+            if (!isSpeechJobCurrent(job) || !speechInfoSettings.enabled || job.announced || job.queued) return false;
+            if (job.endTimer !== null) {
+                clearTimeout(job.endTimer);
+                job.endTimer = null;
+            }
+            const startAt = speechEndStartAt(job);
+            if (startAt === null) return false;
+            if (startAt < 0) {
+                job.announced = true;
+                return false;
+            }
+            const remaining = startAt - (playbackEngine.audio.currentTime || 0);
+            if (remaining <= 0) return attemptSpeech(job);
+            job.endTimer = setTimeout(() => {
+                job.endTimer = null;
+                scheduleEndSpeech(job);
+            }, remaining * 1000);
+            return true;
+        }
+
+        // timeupdate is a second trigger for end timing, so throttled
+        // background timers do not make the announcement easy to miss.
+        function checkSpeechEndDue() {
+            const job = speechJob;
+            if (!job || !speechInfoSettings.enabled || speechInfoSettings.timing !== 'end' ||
+                job.announced || job.queued || !isSpeechJobCurrent(job)) {
+                return false;
+            }
+            const startAt = speechEndStartAt(job);
+            if (startAt === null) return false;
+            if (startAt < 0) {
+                job.announced = true;
+                return false;
+            }
+            if ((playbackEngine.audio.currentTime || 0) >= startAt) return attemptSpeech(job);
+            if (job.endTimer === null) return scheduleEndSpeech(job);
+            return true;
+        }
+
+        function evaluateSpeechJob() {
+            const job = speechJob;
+            if (!job || !speechInfoSettings.enabled || job.announced || job.queued ||
+                !isSpeechJobCurrent(job)) {
+                return false;
+            }
+            return speechInfoSettings.timing === 'start'
+                ? attemptSpeech(job)
+                : scheduleEndSpeech(job);
+        }
+
+        // iOS/Safari may require speech synthesis to be initialized inside a
+        // user gesture. For end timing, speak the same text silently after
+        // audio.play(), then cancel as soon as it starts (or at the cap).
+        // For start timing, the real announcement itself is the gesture call.
+        function unlockSpeechFromGesture() {
+            if (speechUnlocked || speechUnlockInProgress || !speechInfoSettings.enabled ||
+                speechInfoSettings.timing !== 'end' || speechJob?.queued) {
+                return false;
+            }
+            if (!isUserGestureActive()) return false;
+            const synthesis = getSpeechSynthesis();
+            if (!synthesis || typeof SpeechSynthesisUtterance === 'undefined') return false;
+
+            const entry = playbackEngine?.currentEntry;
+            const parts = entry ? buildSpeechParts(entry.payload?.music, entry.payload?.vocal) : [];
+            const unlockText = parts.join(' ') || '読み上げを開始します。';
+            speechUnlockInProgress = true;
+            if (synthesis.speaking || synthesis.pending) {
+                try { synthesis.cancel(); } catch (e) { /* ignore */ }
             }
 
-            pSpeechEndTimer = setTimeout(() => {
-                pSpeechEndTimer = null;
-                if (token !== pSpeechScheduleToken) return;
-                if (!speechInfoSettings.enabled || pAudio.paused || !pCurrentMusic || pSpeechAnnouncedForCurrentTrack) return;
-                speakPlayerMusicInfo();
-            }, remaining * 1000);
+            const utterance = new SpeechSynthesisUtterance(unlockText);
+            utterance.lang = 'ja-JP';
+            utterance.rate = Math.max(0.75, Math.min(1.25, speechInfoSettings.rate || 1.0));
+            utterance.pitch = 0.95;
+            utterance.volume = 0;
+            const voice = getPreferredJapaneseVoice();
+            if (voice) utterance.voice = voice;
+
+            let finished = false;
+            const finish = (success, cancelUtterance = false) => {
+                if (finished) return;
+                finished = true;
+                speechUnlockInProgress = false;
+                if (speechUnlockTimer !== null) {
+                    clearTimeout(speechUnlockTimer);
+                    speechUnlockTimer = null;
+                }
+                if (success) speechUnlocked = true;
+                if (cancelUtterance) {
+                    try { synthesis.cancel(); } catch (e) { /* ignore */ }
+                }
+            };
+            utterance.onstart = () => finish(true, true);
+            utterance.onend = () => finish(true, false);
+            utterance.onerror = () => finish(false, false);
+
+            try {
+                if (synthesis.paused) synthesis.resume();
+                synthesis.speak(utterance);
+            } catch (e) {
+                finish(false, false);
+                return false;
+            }
+
+            speechUnlockTimer = setTimeout(() => {
+                speechUnlockTimer = null;
+                if (finished) return;
+                if (!speechJob?.queued) {
+                    try { synthesis.cancel(); } catch (e) { /* ignore */ }
+                }
+                finish(false, false);
+            }, 1800);
+            return true;
+        }
+
+        function onSpeechSettingsChanged(options = {}) {
+            cancelSpeechUtterance();
+            if (!speechInfoSettings.enabled) return;
+            const job = ensureSpeechJob();
+            if (job) job.endStartAt = null;
+            if (job && options.resetAnnouncement) {
+                job.announced = false;
+                job.started = false;
+                job.attempts = 0;
+            }
+            if (playbackEngine?.state.intent === 'playing') {
+                evaluateSpeechJob();
+                unlockSpeechFromGesture();
+            }
+        }
+
+        function initializeSpeechAnnouncer() {
+            if (speechAnnouncerInitialized) return;
+            speechAnnouncerInitialized = true;
+            const synthesis = getSpeechSynthesis();
+            if (!synthesis) return;
+            const reevaluate = () => {
+                const job = speechJob;
+                if (!job || job.announced || job.queued || job.retryTimer !== null) return;
+                evaluateSpeechJob();
+            };
+            if (typeof synthesis.addEventListener === 'function') {
+                synthesis.addEventListener('voiceschanged', reevaluate);
+            } else {
+                synthesis.onvoiceschanged = reevaluate;
+            }
         }
 
         const getTagName = (musicId) => {
@@ -4621,10 +4871,11 @@
                 text = formatDate(music.publishedAt);
                 html = escapeHTML(text);
             } else if (sKey === 'level') {
-                const level = music._difficultyLevels?.[sDiff]?.playLevel || '-';
-                const diffStr = sDiff.charAt(0).toUpperCase() + sDiff.slice(1);
+                const safeDiff = DIFF_ORDER.includes(sDiff) ? sDiff : 'easy';
+                const level = music._difficultyLevels?.[safeDiff]?.playLevel || '-';
+                const diffStr = safeDiff.charAt(0).toUpperCase() + safeDiff.slice(1);
                 text = `${diffStr} Lv.${level}`;
-                html = `<span class="diff-badge bg-${sDiff}" style="padding: 2px 8px; font-size: 10px; border-radius: 8px;">${diffStr} Lv.${level}</span>`;
+                html = `<span class="diff-badge bg-${escapeHTML(safeDiff)}" style="padding: 2px 8px; font-size: 10px; border-radius: 8px;">${escapeHTML(diffStr)} Lv.${escapeHTML(level)}</span>`;
             } else {
                 text = getTagName(music.id);
                 html = escapeHTML(text);
@@ -4635,7 +4886,8 @@
         const getAudioBaseUrl = (vocal) => {
             const name = vocal?.assetbundleName ? String(vocal.assetbundleName).trim() : '';
             if (!name) return '';
-            return `${ASSET_BASE}/music/long/${name}/${name}.mp3`;
+            const encoded = encodeURIComponent(name);
+            return `${ASSET_BASE}/music/long/${encoded}/${encoded}.mp3`;
         };
 
         function getDefaultVocal(music, mVocals) {
@@ -4733,10 +4985,7 @@
 
             let sideMenuScrollLocked = false;
             const closeSideMenu = () => {
-                if (sideMenu) {
-                    sideMenu.classList.remove('show');
-                    sideMenu.setAttribute('aria-hidden', 'true');
-                }
+                if (sideMenu) setOverlayOpen(sideMenu, false);
                 if (sideMenuOverlay) sideMenuOverlay.classList.remove('show');
                 if (menuToggleBtn) {
                     menuToggleBtn.setAttribute('aria-expanded', 'false');
@@ -4747,10 +4996,7 @@
             };
 
             const openSideMenu = () => {
-                if (sideMenu) {
-                    sideMenu.classList.add('show');
-                    sideMenu.setAttribute('aria-hidden', 'false');
-                }
+                if (sideMenu) setOverlayOpen(sideMenu, true, sideMenuClose);
                 if (sideMenuOverlay) sideMenuOverlay.classList.add('show');
                 if (menuToggleBtn) {
                     menuToggleBtn.setAttribute('aria-expanded', 'true');
@@ -4861,6 +5107,8 @@
                     }
                     syncListPanelUI();
                 };
+                makeInteractiveElement(chip, t.label);
+                setPressed(chip, false);
                 tagContainer.appendChild(chip);
             });
 
@@ -4873,13 +5121,15 @@
                     draftActiveWritten = w.id;
                     syncListPanelUI();
                 };
+                makeInteractiveElement(chip, w.label);
+                setPressed(chip, false);
                 writtenContainer.appendChild(chip);
             });
 
             const searchInput = document.getElementById('search-input');
             if (searchInput) {
                 searchInput.addEventListener('input', (e) => {
-                    draftSearchTerm = e.target.value.trim().toLowerCase();
+                    draftSearchTerm = e.target.value.trim();
                 });
             }
             const searchOperatorSelect = document.getElementById('search-operator');
@@ -4908,7 +5158,7 @@
                 const div = document.createElement('div');
                 div.className = 'char-item';
                 div.innerHTML = `
-                    <img src="${ASSET_BASE}/character/character_sd_l/chr_sp_${c.id}.webp" alt="${escapeHTML((c.firstName || '') + (c.givenName || ''))}" loading="lazy" fetchpriority="low" decoding="async" onerror="handleImageError(this)">
+                    <img src="${escapeHTML(getCharacterImageUrl(c.id))}" alt="${escapeHTML((c.firstName || '') + (c.givenName || ''))}" loading="lazy" fetchpriority="low" decoding="async" onerror="handleImageError(this)">
                     <span>${escapeHTML((c.firstName || '') + (c.givenName || ''))}</span>
                 `;
                 div.onclick = () => {
@@ -4917,6 +5167,8 @@
                     else draftSelectedChars.add(key);
                     syncListPanelUI();
                 };
+                makeInteractiveElement(div, (c.firstName || '') + (c.givenName || ''));
+                setPressed(div, false);
                 gCharContainer.appendChild(div);
             });
 
@@ -4931,6 +5183,8 @@
                     else draftSelectedChars.add(key);
                     syncListPanelUI();
                 };
+                makeInteractiveElement(chip, c.name);
+                setPressed(chip, false);
                 oCharContainer.appendChild(chip);
             });
 
@@ -4961,34 +5215,44 @@
             if (miniPlayer) {
                 miniPlayer.addEventListener('click', (e) => {
                     if (e.target.closest('.mini-controls')) return;
-                    if (!playingPlaylistId) return;
-                    activePlaylistId = playingPlaylistId;
-                    btnViewPlayer.click();
-                    showActivePlaylistView();
+                    if (playingPlaylistId) {
+                        activePlaylistId = playingPlaylistId;
+                        btnViewPlayer.click();
+                        showActivePlaylistView();
+                    } else if (currentMusic) {
+                        openDetail(currentMusic);
+                    }
                 });
             } else if (miniInfoArea) {
                 miniInfoArea.addEventListener('click', () => {
-                    if (!playingPlaylistId) return;
-                    activePlaylistId = playingPlaylistId;
-                    btnViewPlayer.click();
-                    showActivePlaylistView();
+                    if (playingPlaylistId) {
+                        activePlaylistId = playingPlaylistId;
+                        btnViewPlayer.click();
+                        showActivePlaylistView();
+                    } else if (currentMusic) {
+                        openDetail(currentMusic);
+                    }
                 });
             }
-            if (miniPrev) miniPrev.addEventListener('click', (e) => { e.stopPropagation(); playPrev(); });
+            if (miniInfoArea) {
+                miniInfoArea.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        miniInfoArea.click();
+                    }
+                });
+            }
+            if (miniPrev) miniPrev.addEventListener('click', (e) => { e.stopPropagation(); playPreviousTrack(); });
             if (miniBack10) miniBack10.addEventListener('click', (e) => {
                 e.stopPropagation();
-                seekBy(pAudio, -10);
-                updatePositionState(pAudio);
-                updateMediaSessionPositionState(pAudio);
+                seekPlaybackBy(-10);
             });
-            if (miniPlay) miniPlay.addEventListener('click', (e) => { e.stopPropagation(); togglePlayerPlay(); });
+            if (miniPlay) miniPlay.addEventListener('click', (e) => { e.stopPropagation(); togglePlayback(); });
             if (miniForward10) miniForward10.addEventListener('click', (e) => {
                 e.stopPropagation();
-                seekBy(pAudio, 10);
-                updatePositionState(pAudio);
-                updateMediaSessionPositionState(pAudio);
+                seekPlaybackBy(10);
             });
-            if (miniNext) miniNext.addEventListener('click', (e) => { e.stopPropagation(); playNext(false); });
+            if (miniNext) miniNext.addEventListener('click', (e) => { e.stopPropagation(); playNextTrack(); });
 
             const defaultVocalSelect = document.getElementById('default-vocal-select');
 
@@ -5037,6 +5301,29 @@
             if (speechSettingsBack) speechSettingsBack.addEventListener('click', showSettingsView);
 
             document.addEventListener('keydown', (e) => {
+                if (e.key === 'Tab') {
+                    const openModals = Array.from(document.querySelectorAll('.modal-overlay.show'));
+                    const container = openModals.length > 0
+                        ? openModals[openModals.length - 1]
+                        : (sideMenu?.classList.contains('show') ? sideMenu : null);
+                    if (container) {
+                        const focusables = Array.from(container.querySelectorAll(
+                            'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+                        )).filter(el => el.offsetParent !== null || el === document.activeElement);
+                        if (focusables.length > 0) {
+                            const first = focusables[0];
+                            const last = focusables[focusables.length - 1];
+                            if (e.shiftKey && document.activeElement === first) {
+                                e.preventDefault();
+                                last.focus();
+                            } else if (!e.shiftKey && document.activeElement === last) {
+                                e.preventDefault();
+                                first.focus();
+                            }
+                        }
+                    }
+                    return;
+                }
                 if (e.key === 'Escape') {
                     const openModals = Array.from(document.querySelectorAll('.modal-overlay.show'));
                     if (openModals.length > 0) {
@@ -5076,28 +5363,16 @@
                 });
             }
 
-            initializePlayerSpeechController();
+            initializeSpeechAnnouncer();
             updateSpeechSettingsUI();
 
             const enabledToggle = document.getElementById('speech-enabled-toggle');
             if (enabledToggle) {
                 enabledToggle.addEventListener('change', (e) => {
                     speechInfoSettings.enabled = e.target.checked;
-                    if (!speechInfoSettings.enabled) {
-                        cancelPlayerSpeech();
-                        pSpeechAnnouncePending = false;
-                        pSpeechAnnouncedForCurrentTrack = false;
-                        if (pSpeechTrackEndedWaiting) {
-                            pSpeechTrackEndedWaiting = false;
-                            playNext(true);
-                        }
-                    } else {
-                        pSpeechAnnouncePending = true;
-                        pSpeechAnnouncedForCurrentTrack = false;
-                        if (!pAudio.paused) scheduleSpeechForCurrentTrack();
-                    }
                     saveSpeechSettings();
                     updateSpeechSettingsUI();
+                    onSpeechSettingsChanged({ resetAnnouncement: speechInfoSettings.enabled });
                 });
             }
 
@@ -5110,7 +5385,7 @@
                 rateSlider.addEventListener('change', (e) => {
                     speechInfoSettings.rate = parseFloat(e.target.value);
                     saveSpeechSettings();
-                    if (speechInfoSettings.timing === 'end' && !pAudio.paused) scheduleSpeechForCurrentTrack();
+                    onSpeechSettingsChanged();
                 });
             }
 
@@ -5129,7 +5404,7 @@
                     speechInfoSettings[key] = e.target.checked;
                     saveSpeechSettings();
                     renderSpeechOrder();
-                    if (speechInfoSettings.timing === 'end' && !pAudio.paused) scheduleSpeechForCurrentTrack();
+                    onSpeechSettingsChanged();
                 });
             });
 
@@ -5139,22 +5414,14 @@
                 el.addEventListener('change', (e) => {
                     if (!e.target.checked) return;
                     speechInfoSettings.timing = e.target.value === 'end' ? 'end' : 'start';
-                    pSpeechAnnouncedForCurrentTrack = false;
-                    pSpeechAnnouncePending = true;
                     saveSpeechSettings();
-                    cancelSpeechSchedule();
-                    cancelPlayerSpeech();
-                    pSpeechAnnouncePending = true;
-                    if (!pAudio.paused) {
-                        if (speechInfoSettings.timing === 'end' && speechInfoSettings.enabled) unlockPlayerSpeechFromUserGesture();
-                        scheduleSpeechForCurrentTrack();
-                    }
+                    onSpeechSettingsChanged({ resetAnnouncement: true });
                 });
             });
 
             syncListDraftFromActive();
             syncListPanelUI();
-            setupAudioListeners();
+            setupPlaybackListeners();
         }
 
         
@@ -5184,6 +5451,8 @@
                     }
                     syncPlayerPanelUI();
                 };
+                makeInteractiveElement(chip, t.label);
+                setPressed(chip, false);
                 pTagContainer.appendChild(chip);
             });
 
@@ -5196,13 +5465,15 @@
                     p_draftActiveWritten = w.id;
                     syncPlayerPanelUI();
                 };
+                makeInteractiveElement(chip, w.label);
+                setPressed(chip, false);
                 pWrittenContainer.appendChild(chip);
             });
 
             const pSearchInput = document.getElementById('p-search-input');
             if (pSearchInput) {
                 pSearchInput.addEventListener('input', (e) => {
-                    p_draftSearchTerm = e.target.value.trim().toLowerCase();
+                    p_draftSearchTerm = e.target.value.trim();
                 });
             }
             const pSearchOperatorSelect = document.getElementById('p-search-operator');
@@ -5231,7 +5502,7 @@
                 const div = document.createElement('div');
                 div.className = 'char-item';
                 div.innerHTML = `
-                    <img src="${ASSET_BASE}/character/character_sd_l/chr_sp_${c.id}.webp" alt="${escapeHTML((c.firstName || '') + (c.givenName || ''))}" loading="lazy" fetchpriority="low" decoding="async" onerror="handleImageError(this)">
+                    <img src="${escapeHTML(getCharacterImageUrl(c.id))}" alt="${escapeHTML((c.firstName || '') + (c.givenName || ''))}" loading="lazy" fetchpriority="low" decoding="async" onerror="handleImageError(this)">
                     <span>${escapeHTML((c.firstName || '') + (c.givenName || ''))}</span>
                 `;
                 div.onclick = () => {
@@ -5240,6 +5511,8 @@
                     else p_draftSelectedChars.add(key);
                     syncPlayerPanelUI();
                 };
+                makeInteractiveElement(div, (c.firstName || '') + (c.givenName || ''));
+                setPressed(div, false);
                 pGCharContainer.appendChild(div);
             });
 
@@ -5254,6 +5527,8 @@
                     else p_draftSelectedChars.add(key);
                     syncPlayerPanelUI();
                 };
+                makeInteractiveElement(chip, c.name);
+                setPressed(chip, false);
                 pOCharContainer.appendChild(chip);
             });
 
@@ -5273,12 +5548,12 @@
                 syncPlayerPanelUI();
             });
 
-            document.getElementById('p-play-pause-btn').addEventListener('click', () => togglePlayerPlay(true));
-            document.getElementById('p-btn-prev').addEventListener('click', playPrev);
-            document.getElementById('p-btn-next').addEventListener('click', () => playNext(false));
+            document.getElementById('p-play-pause-btn').addEventListener('click', togglePlayback);
+            document.getElementById('p-btn-prev').addEventListener('click', playPreviousTrack);
+            document.getElementById('p-btn-next').addEventListener('click', playNextTrack);
 
-            document.getElementById('p-btn-back-10').addEventListener('click', () => { seekBy(pAudio, -10); updatePositionState(pAudio); updateMediaSessionPositionState(pAudio); });
-            document.getElementById('p-btn-forward-10').addEventListener('click', () => { seekBy(pAudio, 10); updatePositionState(pAudio); updateMediaSessionPositionState(pAudio); });
+            document.getElementById('p-btn-back-10').addEventListener('click', () => seekPlaybackBy(-10));
+            document.getElementById('p-btn-forward-10').addEventListener('click', () => seekPlaybackBy(10));
 
             const btnShuffle = document.getElementById('p-btn-shuffle');
             btnShuffle.addEventListener('click', toggleShuffle);
@@ -5296,7 +5571,7 @@
                 if (e.target.id === 'playlist-picker-modal') closePlaylistPicker();
             });
             document.getElementById('playlist-picker-search-input').addEventListener('input', (e) => {
-                playlistPickerSearchTerm = e.target.value.trim().toLowerCase();
+                playlistPickerSearchTerm = e.target.value.trim();
                 schedulePlaylistPickerSearchRender();
             });
 
@@ -5329,7 +5604,7 @@
                 !!playingPlaylistId &&
                 activePlaylistId === playingPlaylistId;
 
-            const shouldShow = !!pCurrentMusic && (
+            const shouldShow = !!currentMusic && (
                 listVisible ||
                 settingsVisible ||
                 speechSettingsVisible ||
@@ -5348,7 +5623,7 @@
 
 
         function getFilteredAndSortedList(search, searchMode = 'and', aTag, aWritten, sChars, sKey, sOrder, sDiff, publishedFromValue = '', publishedToValue = '') {
-            const normalizedSearch = String(search || '').trim().toLowerCase();
+            const normalizedSearch = normalizeSearchText(search).trim();
             const mode = ['and', 'or', 'nand', 'nor'].includes(searchMode) ? searchMode : 'and';
             const tagsSelected = aTag instanceof Set ? aTag : new Set(aTag === 'all' ? [] : [String(aTag || '')]);
             const charsSelected = sChars instanceof Set ? sChars : new Set();
@@ -5395,9 +5670,10 @@
                 }
 
                 if (charsSelected.size > 0) {
-                    for (const charKey of charsSelected) {
-                        if (!m._characterKeys.has(String(charKey))) return false;
-                    }
+                    const selected = Array.from(charsSelected).map(String);
+                    const sameVocalHasAll = (m._vocalCharacterKeySets || [])
+                        .some(keys => selected.every(charKey => keys.has(charKey)));
+                    if (!sameVocalHasAll) return false;
                 }
 
                 if (sKey === 'level' && !m._difficultyLevels?.[sDiff]) return false;
@@ -5452,7 +5728,7 @@
         function getImageAttributes(url, alt = '', eager = false) {
             const priority = eager ? 'high' : 'low';
             const loading = eager ? 'eager' : 'lazy';
-            return `src="${url}" alt="${escapeHTML(alt)}" loading="${loading}" fetchpriority="${priority}" decoding="async" onerror="handleImageError(this)"`;
+            return `src="${escapeHTML(url)}" alt="${escapeHTML(alt)}" loading="${loading}" fetchpriority="${priority}" decoding="async" onerror="handleImageError(this)"`;
         }
 
         function appendMusicCards(container, state, batchSize, createCard) {
@@ -5490,8 +5766,9 @@
                 const el = document.createElement('div');
                 el.className = 'music-item';
                 el.dataset.musicId = String(m.id);
-                if (pCurrentMusic && pCurrentMusic.id === m.id) el.classList.add('playing');
+                if (currentMusic && currentMusic.id === m.id) el.classList.add('playing');
                 el.onclick = () => openDetail(m);
+                makeInteractiveElement(el, `${m.title}の詳細を開く`);
                 const meta = getMeta(m, sortKey, sortDiff);
                 el.innerHTML = `
                     <img ${getImageAttributes(getJacketUrl(m.id), m.title, isFirst)}>
@@ -5525,6 +5802,7 @@
             container.innerHTML = '';
             playerListRenderState.items = currentPlaylist;
 
+            const playlist = getActivePlaylist();
             const isCurrentPlayingPlaylist = activePlaylistId === playingPlaylistId;
             const currentTrackKey = getCurrentPlayerTrackKey();
             const createCard = (entry, isFirst) => {
@@ -5535,7 +5813,8 @@
                 el.dataset.musicId = String(m.id);
                 el.dataset.trackKey = entry.trackKey;
                 if (isCurrentPlayingPlaylist && currentTrackKey && currentTrackKey === entry.trackKey) el.classList.add('playing');
-                el.onclick = () => loadPlayerAudio(m, vocal, true, activePlaylistId, true);
+                el.onclick = () => playPlaylistTrack(playlist, m, vocal);
+                makeInteractiveElement(el, `${m.title}を再生`);
                 const meta = getMeta(m, p_sortKey, p_sortDiff);
                 el.innerHTML = `
                     <img ${getImageAttributes(getJacketUrl(m.id), m.title, isFirst)}>
@@ -5569,41 +5848,35 @@
             }
 
             const title = document.getElementById('active-playlist-title');
-            const playlist = getActivePlaylist();
             if (title && playlist) title.textContent = playlist.name;
         }
 
-        function createVocalSelectorDOM(container, music, mVocals, isModal) {
+        function createVocalSelectorDOM(container, music, mVocals) {
             container.innerHTML = '';
-            mVocals.forEach((v, i) => {
+            const selectedVocal = modalMusic?.id === music.id && modalVocal
+                ? modalVocal
+                : (currentMusic?.id === music.id && currentVocal
+                    ? currentVocal
+                    : getDefaultVocal(music, mVocals));
+            mVocals.forEach((v) => {
                 const btn = document.createElement('div');
-                
-                const currentActiveVocal = isModal ? mCurrentVocal : pCurrentVocal;
-                const currentActiveMusic = isModal ? mCurrentMusic : pCurrentMusic;
-                
-                const isCurrentVocal = currentActiveVocal && currentActiveVocal.assetbundleName === v.assetbundleName;
-                
-                let isTarget = false;
-                if (currentActiveVocal && currentActiveMusic?.id === music.id) {
-                    isTarget = isCurrentVocal;
-                } else {
-                    isTarget = (v === getDefaultVocal(music, mVocals));
-                }
-
+                const isTarget = !!selectedVocal &&
+                    String(selectedVocal.assetbundleName || '') === String(v.assetbundleName || '');
                 btn.className = `vocal-btn ${isTarget ? 'active' : ''}`;
-                
+
                 const iconsContainer = document.createElement('div');
                 iconsContainer.className = 'vocal-btn-icons';
                 let vocalNames = [];
 
-                (v.characters || []).forEach(c => {
+                (Array.isArray(v.characters) ? v.characters : []).forEach(c => {
+                    if (!c || typeof c !== 'object') return;
                     if (c.characterType === 'game_character') {
                         const gc = gameCharMap.get(c.characterId);
                         const name = gc ? `${gc.firstName || ''}${gc.givenName || ''}` : 'Unknown';
                         vocalNames.push(name);
 
                         const cImg = document.createElement('img');
-                        cImg.src = `${ASSET_BASE}/character/character_sd_l/chr_sp_${c.characterId}.webp`;
+                        cImg.src = getCharacterImageUrl(c.characterId);
                         cImg.alt = name;
                         cImg.title = name;
                         cImg.onerror = function() {
@@ -5631,21 +5904,35 @@
 
                 btn.appendChild(iconsContainer);
                 btn.appendChild(labelSpan);
+                makeInteractiveElement(btn, labelSpan.textContent);
+                setPressed(btn, isTarget);
 
                 btn.onclick = () => {
-                    container.querySelectorAll('.vocal-btn').forEach(b => b.classList.remove('active'));
+                    // Selection only: do not stop playback, steal Media Session,
+                    // or trigger speech.
+                    modalMusic = music;
+                    modalVocal = v;
+                    container.querySelectorAll('.vocal-btn').forEach(b => {
+                        b.classList.remove('active');
+                        setPressed(b, false);
+                    });
                     btn.classList.add('active');
-                    if (isModal) {
-                        loadModalAudio(music, v, false);
-                    } else {
-                        loadPlayerAudio(music, v, true, activePlaylistId, true);
-                    }
+                    setPressed(btn, true);
+                    syncPlaybackUI();
+                    updatePositionUI(true);
                 };
                 container.appendChild(btn);
             });
         }
 
         function openDetail(music) {
+            const mVocals = vocalMap.get(music.id) || [];
+            modalMusic = music;
+            modalVocal = currentMusic?.id === music.id && currentVocal
+                ? currentVocal
+                : getDefaultVocal(music, mVocals);
+            modalIsSeeking = false;
+
             const body = document.getElementById('modal-body-content');
             body.innerHTML = ''; 
 
@@ -5669,8 +5956,7 @@
             const vCont = document.createElement('div');
             vCont.className = 'vocal-selector';
             vCont.id = 'modal-vocal-selector';
-            const mVocals = vocalMap.get(music.id) || [];
-            createVocalSelectorDOM(vCont, music, mVocals, true);
+            createVocalSelectorDOM(vCont, music, mVocals);
             body.appendChild(vCont);
 
             const pCont = document.createElement('div');
@@ -5692,28 +5978,30 @@
             body.appendChild(pCont);
 
             const seekBar = pCont.querySelector('#seek-bar');
-            pCont.querySelector('#play-pause-btn').onclick = toggleModalPlay;
-            pCont.querySelector('#btn-back-10').onclick = () => { seekBy(mAudio, -10); updatePositionState(mAudio); updateMediaSessionPositionState(mAudio); };
-            pCont.querySelector('#btn-back-5').onclick = () => { seekBy(mAudio, -5); updatePositionState(mAudio); updateMediaSessionPositionState(mAudio); };
-            pCont.querySelector('#btn-forward-5').onclick = () => { seekBy(mAudio, 5); updatePositionState(mAudio); updateMediaSessionPositionState(mAudio); };
-            pCont.querySelector('#btn-forward-10').onclick = () => { seekBy(mAudio, 10); updatePositionState(mAudio); updateMediaSessionPositionState(mAudio); };
-            
-            const startSeekModal = () => { mIsSeeking = true; };
+            pCont.querySelector('#play-pause-btn').onclick = toggleModalPlayback;
+            pCont.querySelector('#btn-back-10').onclick = () => seekModalBy(-10);
+            pCont.querySelector('#btn-back-5').onclick = () => seekModalBy(-5);
+            pCont.querySelector('#btn-forward-5').onclick = () => seekModalBy(5);
+            pCont.querySelector('#btn-forward-10').onclick = () => seekModalBy(10);
+
+            const startSeekModal = () => { modalIsSeeking = true; };
             const finishSeekModal = (e) => {
                 try {
-                    if (mIsSeeking) safeSeek(mAudio, (e.target.value / 100) * (mAudio.duration || 0));
+                    if (modalIsSeeking && isModalSelectionCurrent() &&
+                        playbackEngine?.audio && Number.isFinite(playbackEngine.audio.duration)) {
+                        playbackEngine.seekTo((e.target.value / 100) * playbackEngine.audio.duration);
+                    }
                 } finally {
-                    mIsSeeking = false;
-                    updatePositionState(mAudio);
-                    updateMediaSessionPositionState(mAudio);
+                    modalIsSeeking = false;
+                    updatePositionUI(true);
                 }
             };
 
             seekBar.addEventListener('mousedown', startSeekModal);
             seekBar.addEventListener('touchstart', startSeekModal, { passive: true });
             seekBar.addEventListener('input', (e) => {
-                if (mAudio.duration) {
-                    const time = (e.target.value / 100) * mAudio.duration;
+                if (isModalSelectionCurrent() && playbackEngine?.audio?.duration) {
+                    const time = (e.target.value / 100) * playbackEngine.audio.duration;
                     const cur = document.getElementById('time-current');
                     if (cur) cur.textContent = formatTime(time);
                 }
@@ -5743,18 +6031,21 @@
             body.appendChild(infoCont);
 
             const origLink = origMap.get(music.id);
-            if (origLink) {
+            const videoUrl = getSafeVideoUrl(origLink);
+            if (videoUrl) {
                 const lRow = document.createElement('div');
                 lRow.className = 'info-row';
                 lRow.innerHTML = `<div class="info-label">ビデオ</div>
-                                  <div class="info-value"><a href="${escapeHTML(origLink)}" target="_blank" rel="noopener" class="link-btn" id="orig-video-link"><span class="material-icons-round">open_in_new</span>YouTube</a></div>`;
+                                  <div class="info-value"><a href="${escapeHTML(videoUrl.href)}" target="_blank" rel="noopener" class="link-btn" id="orig-video-link"><span class="material-icons-round">open_in_new</span>YouTube</a></div>`;
                 body.appendChild(lRow);
-                setTimeout(() => {
-                    const lNode = document.getElementById('orig-video-link');
-                    if(lNode) {
-                        lNode.onclick = (e) => { if (!confirm('外部サイトへ移動します。よろしいですか？')) e.preventDefault(); };
-                    }
-                }, 0);
+                const lNode = lRow.querySelector('#orig-video-link');
+                if (lNode) {
+                    lNode.onclick = (e) => {
+                        if (!confirm(`外部サイト（${videoUrl.hostname}）へ移動します。よろしいですか？`)) {
+                            e.preventDefault();
+                        }
+                    };
+                }
             }
 
             const diffs = diffMap.get(music.id) || {};
@@ -5764,9 +6055,9 @@
                 const d = diffs[diffName];
                 if (d) {
                     tableHTML += `<tr>
-                        <td><span class="diff-badge bg-${diffName}">${diffName}</span></td>
-                        <td>${d.playLevel}</td>
-                        <td>${d.totalNoteCount}</td>
+                        <td><span class="diff-badge bg-${escapeHTML(diffName)}">${escapeHTML(diffName)}</span></td>
+                        <td>${escapeHTML(d.playLevel)}</td>
+                        <td>${escapeHTML(d.totalNoteCount)}</td>
                     </tr>`;
                 }
             });
@@ -5776,14 +6067,13 @@
 
             const detailModalEl = document.getElementById('detail-modal');
             const detailWasOpen = detailModalEl.classList.contains('show');
-            detailModalEl.classList.add('show');
             if (!detailWasOpen) lockBodyScroll();
+            setOverlayOpen(detailModalEl, true, document.getElementById('btn-close-modal'));
             // Close the side menu if it is open: its z-index sits above the
             // modal overlay, so the modal would otherwise open underneath it.
             const sideMenuEl = document.getElementById('side-menu');
             if (sideMenuEl && sideMenuEl.classList.contains('show')) {
-                sideMenuEl.classList.remove('show');
-                sideMenuEl.setAttribute('aria-hidden', 'true');
+                setOverlayOpen(sideMenuEl, false);
                 document.getElementById('side-menu-overlay')?.classList.remove('show');
                 const menuBtn = document.getElementById('menu-toggle-btn');
                 if (menuBtn) { menuBtn.setAttribute('aria-expanded', 'false'); menuBtn.setAttribute('aria-label', 'メニューを開く'); }
@@ -5792,27 +6082,20 @@
                 releaseBodyScroll();
             }
 
-            mAudio.pause();
-            mIsSeeking = false;
-            safeSeek(mAudio, 0);
-
-            const targetVocal = getDefaultVocal(music, mVocals);
-            if (targetVocal) {
-                loadModalAudio(music, targetVocal, false);
-            } else {
-                syncModalUI();
-            }
+            // Opening/closing the modal and choosing a vocal are selection
+            // only: playback, Media Session and speech continue untouched.
+            syncPlaybackUI();
+            updatePositionUI(true);
         }
 
         function closeDetailModal() {
             const modal = document.getElementById('detail-modal');
             if (!modal || !modal.classList.contains('show')) return;
-            modal.classList.remove('show');
+            setOverlayOpen(modal, false);
             releaseBodyScroll();
-            mAudio.pause();
-            mIsSeeking = false;
-            safeSeek(mAudio, 0);
-            syncModalUI();
+            modalIsSeeking = false;
+            syncPlaybackUI();
+            updatePositionUI(true);
         }
 
         document.getElementById('btn-close-modal').addEventListener('click', closeDetailModal);
@@ -5824,7 +6107,7 @@
             const currentKey = getCurrentPlayerTrackKey();
             const isCurrentPlayingPlaylist = activePlaylistId === playingPlaylistId;
             document.querySelectorAll('#music-list .music-item').forEach(el => {
-                el.classList.toggle('playing', !!pCurrentMusic && el.dataset.musicId != null && String(pCurrentMusic.id) === String(el.dataset.musicId));
+                el.classList.toggle('playing', !!currentMusic && el.dataset.musicId != null && String(currentMusic.id) === String(el.dataset.musicId));
             });
             document.querySelectorAll('#player-music-list .music-item').forEach(el => {
                 el.classList.toggle('playing', !!(isCurrentPlayingPlaylist && currentKey && el.dataset.trackKey === currentKey));
@@ -5836,7 +6119,7 @@
             const pTitle = document.getElementById('p-title');
             const pVocalInfo = document.getElementById('p-vocal-info');
             const pCredits = document.getElementById('p-credits');
-            const hasPlayerSelection = !!pCurrentMusic && activePlaylistId === playingPlaylistId;
+            const hasPlayerSelection = !!currentMusic && activePlaylistId === playingPlaylistId;
 
             if (!hasPlayerSelection) {
                 if (pJacket) { setImgSrc(pJacket, TRANSPARENT_GIF); pJacket.alt = ''; }
@@ -5850,16 +6133,16 @@
                     pVocalInfo.innerHTML = '';
                 }
             } else {
-                if (pJacket) { setImgSrc(pJacket, getJacketUrl(pCurrentMusic.id)); pJacket.alt = pCurrentMusic.title; }
-                pTitle.textContent = pCurrentMusic.title;
-                pTitle.title = pCurrentMusic.title;
+                if (pJacket) { setImgSrc(pJacket, getJacketUrl(currentMusic.id)); pJacket.alt = currentMusic.title; }
+                pTitle.textContent = currentMusic.title;
+                pTitle.title = currentMusic.title;
 
                 pCredits.style.display = 'block';
-                document.getElementById('p-credit-lyricist').textContent = `作詞: ${pCurrentMusic.lyricist || '-'}`;
-                document.getElementById('p-credit-composer').textContent = `作曲: ${pCurrentMusic.composer || '-'}`;
-                document.getElementById('p-credit-arranger').textContent = `編曲: ${pCurrentMusic.arranger || '-'}`;
+                document.getElementById('p-credit-lyricist').textContent = `作詞: ${currentMusic.lyricist || '-'}`;
+                document.getElementById('p-credit-composer').textContent = `作曲: ${currentMusic.composer || '-'}`;
+                document.getElementById('p-credit-arranger').textContent = `編曲: ${currentMusic.arranger || '-'}`;
 
-                if (pCurrentVocal) {
+                if (currentVocal) {
                     pVocalInfo.style.display = 'inline-flex';
                     pVocalInfo.innerHTML = '';
 
@@ -5867,13 +6150,14 @@
                     iconsContainer.className = 'vocal-btn-icons';
 
                     const vocalNames = [];
-                    (pCurrentVocal.characters || []).forEach(c => {
+                    (Array.isArray(currentVocal.characters) ? currentVocal.characters : []).forEach(c => {
+                        if (!c || typeof c !== 'object') return;
                         if (c.characterType === 'game_character') {
                             const gc = gameCharMap.get(c.characterId);
                             if (gc) vocalNames.push(`${gc.firstName || ''}${gc.givenName || ''}`);
 
                             const cImg = document.createElement('img');
-                            cImg.src = `${ASSET_BASE}/character/character_sd_l/chr_sp_${c.characterId}.webp`;
+                            cImg.src = getCharacterImageUrl(c.characterId);
                             cImg.alt = gc ? `${gc.firstName || ''}${gc.givenName || ''}` : '';
                             cImg.onerror = function() {
                                 if (!this.dataset.retried) {
@@ -5892,7 +6176,7 @@
                         }
                     });
 
-                    const finalVocalName = pCurrentVocal.displayName || vocalNames.join(', ') || 'Unknown Vocal';
+                    const finalVocalName = currentVocal.displayName || vocalNames.join(', ') || 'Unknown Vocal';
                     const labelSpan = document.createElement('span');
                     labelSpan.textContent = finalVocalName;
                     labelSpan.title = finalVocalName;
@@ -5906,11 +6190,12 @@
             }
 
             // ミニプレイヤーは、現在実際に再生中の曲を常に表示する。
-            if (pCurrentMusic) {
+            if (currentMusic) {
                 let finalVocalName = '';
-                if (pCurrentVocal) {
+                if (currentVocal) {
                     const vocalNames = [];
-                    (pCurrentVocal.characters || []).forEach(c => {
+                    (Array.isArray(currentVocal.characters) ? currentVocal.characters : []).forEach(c => {
+                        if (!c || typeof c !== 'object') return;
                         if (c.characterType === 'game_character') {
                             const gc = gameCharMap.get(c.characterId);
                             if (gc) vocalNames.push(`${gc.firstName || ''}${gc.givenName || ''}`);
@@ -5919,18 +6204,18 @@
                             if (oc) vocalNames.push(oc.name);
                         }
                     });
-                    finalVocalName = pCurrentVocal.displayName || vocalNames.join(', ') || 'Unknown Vocal';
+                    finalVocalName = currentVocal.displayName || vocalNames.join(', ') || 'Unknown Vocal';
                 }
 
                 const mJacket = document.getElementById('mini-jacket');
                 const mTitle = document.getElementById('mini-title');
                 const mVocal = document.getElementById('mini-vocal');
-                if (mJacket) { setImgSrc(mJacket, getJacketUrl(pCurrentMusic.id)); mJacket.alt = pCurrentMusic.title; }
+                if (mJacket) { setImgSrc(mJacket, getJacketUrl(currentMusic.id)); mJacket.alt = currentMusic.title; }
                 if (mTitle) {
                     mTitle.textContent = '';
                     const st = document.createElement('span');
                     st.className = 'scroll-text';
-                    st.textContent = pCurrentMusic.title;
+                    st.textContent = currentMusic.title;
                     mTitle.appendChild(st);
                 }
                 if (mVocal) {
@@ -5946,614 +6231,501 @@
             syncPlayingCardClasses();
         }
 
-        function clearPlayerAudioPrefetch() {
-            if (pNextAudioPrefetchTimer !== null) {
-                clearTimeout(pNextAudioPrefetchTimer);
-                pNextAudioPrefetchTimer = null;
-            }
-            if (pNextAudioPrefetch) {
-                try {
-                    pNextAudioPrefetch.pause();
-                    pNextAudioPrefetch.removeAttribute('src');
-                    pNextAudioPrefetch.load();
-                } catch (e) {}
-            }
-            pNextAudioPrefetch = null;
-            pNextAudioPrefetchUrl = '';
-        }
-
-        function scheduleNextTrackAudioPrefetch() {
-            if (pNextAudioPrefetchTimer !== null) clearTimeout(pNextAudioPrefetchTimer);
-            pNextAudioPrefetchTimer = setTimeout(() => {
-                pNextAudioPrefetchTimer = null;
-                if (document.visibilityState !== 'visible' || pAudio.paused) return;
-                // Cheap checks first: never build the track list for shuffle or
-                // when there is no playing playlist.
-                if (isShuffle) return;
-                const playingPlaylist = getPlayingPlaylist();
-                if (!playingPlaylist) return;
-                const playlistTracks = getPlayingPlaylistTrackList();
-                if (playlistTracks.length < 2) return;
-                const currentTrackKey = getCurrentPlayerTrackKey();
-                const currentIndex = playlistTracks.findIndex(entry => entry.trackKey === currentTrackKey);
-                let nextIndex;
-                nextIndex = currentIndex >= 0 ? currentIndex + 1 : 0;
-                if (nextIndex >= playlistTracks.length) {
-                    if (repeatMode !== 'all') return;
-                    nextIndex = 0;
-                }
-                const next = playlistTracks[nextIndex];
-                if (!next?.vocal) return;
-                const nextUrl = getAudioBaseUrl(next.vocal);
-                if (!nextUrl || nextUrl === pAudio.src.split('?')[0] || nextUrl === pNextAudioPrefetchUrl) return;
-
-                clearPlayerAudioPrefetch();
-                const preloader = new Audio();
-                preloader.preload = 'auto';
-                preloader.playsInline = true;
-                preloader.src = nextUrl;
-                pNextAudioPrefetch = preloader;
-                pNextAudioPrefetchUrl = nextUrl;
-                try { preloader.load(); } catch (e) {}
-            }, 1200);
-        }
-
-        function loadPlayerAudio(music, vocal, autoPlay = false, sourcePlaylistId = activePlaylistId, userInitiated = false) {
-            const sourcePlaylist = playlists.find(p => p.id === sourcePlaylistId) || getActivePlaylist();
-            if (sourcePlaylist && sourcePlaylist.id !== playingPlaylistId) shuffleHistory.length = 0;
-            if (sourcePlaylist) playingPlaylistId = sourcePlaylist.id;
-            pAudioToken++;
-            pCurrentMusic = music;
-            pCurrentVocal = vocal;
-            pAudioRetryCount = 0;
-            clearPlayerAudioPrefetch();
-            pSpeechAnnouncePending = true;
-            pSpeechAnnouncedForCurrentTrack = false;
-            pSpeechTrackEndedWaiting = false;
-            cancelPlayerSpeech();
-            initializePlayerSpeechController();
-            userInitiated = userInitiated || isPlayerUserGestureActive();
-            if (speechInfoSettings.enabled && speechInfoSettings.timing === 'end' && userInitiated) {
-                unlockPlayerSpeechFromUserGesture();
-            }
-            const baseUrl = getAudioBaseUrl(vocal);
-
-            const currentUrl = pAudio.src ? pAudio.src.split('?')[0] : '';
-            const isNewSrc = currentUrl !== baseUrl;
-
-            if (!baseUrl) {
-                // No audio for this vocal (empty assetbundleName): clear the
-                // player instead of loading a broken URL.
-                try { pAudio.pause(); } catch (e) {}
-                pAudio.removeAttribute('src');
-                try { pAudio.load(); } catch (e) {}
-            } else if (isNewSrc) {
-                pAudio.pause();
-                pAudio.src = baseUrl;
-                safeSeek(pAudio, 0);
-                pAudio.load();
-            } else if (pAudio.ended) {
-                safeSeek(pAudio, skipSilenceStart(pAudio));
-            }
-
-            setupMediaSession(music, vocal, pAudio, true);
-            updatePlayerPageInfo();
-            syncPlayerUI();
-
-            if (autoPlay && baseUrl) {
-                startPlayerPlay(userInitiated);
+        // ---- Playback integration ---------------------------------------------
+        // The engine has already called audio.play() before emitting events.
+        // UI, persistence and speech therefore always run after playback starts
+        // and can never delay a track transition.
+        let toastTimer = null;
+        function hideToast() {
+            const toast = document.getElementById('app-toast');
+            if (toast) toast.classList.remove('show');
+            if (toastTimer !== null) {
+                clearTimeout(toastTimer);
+                toastTimer = null;
             }
         }
 
-        function startPlayerPlay(userInitiated = false) {
-            initializePlayerSpeechController();
-            userInitiated = userInitiated || isPlayerUserGestureActive();
-            // Stale loadedmetadata/canplay handlers from a previous track check
-            // this token and do nothing once a newer track has been loaded.
-            const token = pAudioToken;
-
-            // 再生ボタン等の同期ユーザー操作から呼ばれた場合は、playイベントを待たずに
-            // Speech Synthesis を初期化する。これがiOS/iPadOS Safari対策の核心。
-            if (speechInfoSettings.enabled && userInitiated) {
-                if (speechInfoSettings.timing === 'start') {
-                    speakPlayerMusicInfo();
-                } else {
-                    unlockPlayerSpeechFromUserGesture();
-                }
+        function showToast(message, actionLabel = '', action = null) {
+            const toast = document.getElementById('app-toast');
+            if (!toast) return;
+            toast.textContent = '';
+            const text = document.createElement('span');
+            text.textContent = message;
+            toast.appendChild(text);
+            if (actionLabel && typeof action === 'function') {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = actionLabel;
+                button.addEventListener('click', () => {
+                    hideToast();
+                    action();
+                });
+                toast.appendChild(button);
             }
+            toast.classList.add('show');
+            if (toastTimer !== null) clearTimeout(toastTimer);
+            toastTimer = setTimeout(hideToast, action ? 8000 : 4000);
+        }
 
-            if (!mAudio.paused) {
-                mAudio.pause();
-                syncModalUI();
+        function getSafeVideoUrl(value) {
+            try {
+                const url = new URL(String(value || ''));
+                const allowedHosts = new Set([
+                    'youtube.com',
+                    'www.youtube.com',
+                    'm.youtube.com',
+                    'music.youtube.com',
+                    'youtu.be',
+                    'youtube-nocookie.com',
+                    'www.youtube-nocookie.com'
+                ]);
+                if (url.protocol !== 'https:' || !allowedHosts.has(url.hostname.toLowerCase())) return null;
+                return url;
+            } catch (e) {
+                return null;
             }
+        }
 
-            const resetPositionIfNeeded = () => {
-                if (pAudio.ended || (pAudio.duration && pAudio.currentTime >= pAudio.duration - 0.5)) {
-                    safeSeek(pAudio, skipSilenceStart(pAudio));
-                } else if (skipSilence && pAudio.currentTime < 0.5) {
-                    safeSeek(pAudio, skipSilenceStart(pAudio));
-                }
+        function buildPlaybackEntry(music, vocal, playlistId) {
+            const url = getAudioBaseUrl(vocal);
+            if (!url) return null;
+            return {
+                key: makePlaylistTrackKey(music.id, vocal),
+                url,
+                title: String(music.title || ''),
+                artist: getVocalDisplayName(vocal),
+                album: 'Sekai Music DB',
+                artworkUrl: getJacketUrl(music.id),
+                musicId: music.id,
+                vocalKey: String(vocal.assetbundleName || ''),
+                playlistId: playlistId ?? null,
+                payload: { music, vocal }
             };
-
-            const doPlay = () => {
-                if (token !== pAudioToken) return;
-                pAudio.preload = 'auto';
-                resetPositionIfNeeded();
-                const playPromise = pAudio.play();
-                if (playPromise !== undefined) {
-                    playPromise.then(() => {
-                        if (token !== pAudioToken) return;
-                        pAudioRetryCount = 0;
-                        scheduleNextTrackAudioPrefetch();
-                    }).catch(e => {
-                        if (token !== pAudioToken) return;
-                        if (e.name !== 'NotAllowedError' && pAudioRetryCount < 2 && pCurrentVocal) {
-                            pAudioRetryCount++;
-                            const baseUrl = getAudioBaseUrl(pCurrentVocal);
-                            if (!baseUrl) { syncPlayerUI(); return; }
-                            const savedTime = isFinite(pAudio.currentTime) ? pAudio.currentTime : 0;
-                            pAudio.src = `${baseUrl}?t=${Date.now()}`;
-                            pAudio.load();
-                            pAudio.addEventListener('canplay', () => {
-                                if (token !== pAudioToken) return;
-                                if (savedTime > 0) safeSeek(pAudio, savedTime);
-                                const retryPromise = pAudio.play();
-                                if (retryPromise !== undefined) retryPromise.catch(()=>syncPlayerUI());
-                            }, { once: true });
-                        } else {
-                            syncPlayerUI();
-                        }
-                    });
-                }
-            };
-
-            if (pAudio.readyState >= 1) {
-                doPlay();
-            } else {
-                pAudio.load();
-                pAudio.addEventListener('loadedmetadata', () => { if (token === pAudioToken) doPlay(); }, { once: true });
-            }
         }
 
-        function togglePlayerPlay(userInitiated = false) {
-            if (pAudio.paused) startPlayerPlay(userInitiated);
-            else pAudio.pause();
-        }
-        
-        function playNext(isAuto = false) {
-            const playingPlaylist = getPlayingPlaylist();
-            const playlistTracks = getPlayingPlaylistTrackList();
-            const playbackShuffle = isShuffle;
-            const playbackRepeatMode = repeatMode;
-
-            if (!playingPlaylist || playlistTracks.length === 0) {
-                safeSeek(pAudio, skipSilenceStart(pAudio));
-                syncPlayerUI();
-                return;
-            }
-
-            if (isAuto && playbackRepeatMode === 'one') {
-                safeSeek(pAudio, skipSilenceStart(pAudio));
-                startPlayerPlay();
-                return;
-            }
-
-            const currentTrackKey = getCurrentPlayerTrackKey();
-            const currentIndex = playlistTracks.findIndex(entry => entry.trackKey === currentTrackKey);
-            let nextIndex = 0;
-
-            if (playbackShuffle) {
-                if (currentTrackKey) {
-                    if (shuffleHistory[shuffleHistory.length - 1] !== currentTrackKey) shuffleHistory.push(currentTrackKey);
-                    while (shuffleHistory.length > 50) shuffleHistory.shift();
-                }
-                nextIndex = Math.floor(Math.random() * playlistTracks.length);
-                if (nextIndex === currentIndex && playlistTracks.length > 1) {
-                    nextIndex = (nextIndex + 1) % playlistTracks.length;
-                }
-            } else {
-                if (currentIndex !== -1) {
-                    nextIndex = currentIndex + 1;
-                    if (nextIndex >= playlistTracks.length) {
-                        if (playbackRepeatMode === 'all') {
-                            nextIndex = 0;
-                        } else {
-                            pAudio.pause();
-                            safeSeek(pAudio, skipSilenceStart(pAudio));
-                            syncPlayerUI();
-                            return;
-                        }
-                    }
-                }
-            }
-
-            const nextTrack = playlistTracks[nextIndex];
-            if (!nextTrack) return;
-            loadPlayerAudio(nextTrack.music, nextTrack.vocal, true, playingPlaylist.id, false);
+        function buildQueueEntries(playlist) {
+            return getPlaylistTrackList(playlist)
+                .map(track => buildPlaybackEntry(track.music, track.vocal, playlist.id))
+                .filter(Boolean);
         }
 
-        function playPrev() {
-            const playingPlaylist = getPlayingPlaylist();
-            const playlistTracks = getPlayingPlaylistTrackList();
-            const playbackShuffle = isShuffle;
-            if (!playingPlaylist || playlistTracks.length === 0) return;
-            if (pAudio.currentTime > 3) {
-                safeSeek(pAudio, skipSilenceStart(pAudio));
-                return;
+        function playPlaylistTrack(playlist, music, vocal) {
+            if (!playbackEngine || !playlist || !music || !vocal) return false;
+            const entries = buildQueueEntries(playlist);
+            const startKey = makePlaylistTrackKey(music.id, vocal);
+            const startIndex = entries.findIndex(entry => entry.key === startKey);
+            if (startIndex < 0) {
+                showToast('このボーカルには音声がありません。');
+                return false;
             }
+            // Snapshot queue: later filtering/sorting/editing does not change it.
+            return playbackEngine.setQueue(entries, startIndex, {
+                sourcePlaylistId: playlist.id,
+                autoplay: true,
+                userInitiated: true
+            });
+        }
 
-            const currentTrackKey = getCurrentPlayerTrackKey();
-            const currentIndex = playlistTracks.findIndex(entry => entry.trackKey === currentTrackKey);
-            let prevIndex = 0;
+        function playSingleTrack(music, vocal) {
+            if (!playbackEngine || !music || !vocal) return false;
+            const entry = buildPlaybackEntry(music, vocal, null);
+            if (!entry) {
+                showToast('このボーカルには音声がありません。');
+                return false;
+            }
+            return playbackEngine.setQueue([entry], 0, {
+                sourcePlaylistId: null,
+                autoplay: true,
+                userInitiated: true
+            });
+        }
 
-            if (playbackShuffle) {
-                // Return to the actually-previous track from shuffle history.
-                const prevKey = shuffleHistory.pop();
-                const historyEntry = prevKey ? playlistTracks.find(entry => entry.trackKey === prevKey) : null;
-                if (historyEntry) {
-                    loadPlayerAudio(historyEntry.music, historyEntry.vocal, true, playingPlaylist.id, false);
+        function togglePlayback() {
+            if (!playbackEngine) return;
+            if (!playbackEngine.currentEntry) {
+                const playlist = getActivePlaylist();
+                const entries = playlist ? buildQueueEntries(playlist) : [];
+                if (!entries.length) {
+                    showToast('再生できる曲がありません。');
                     return;
                 }
-                prevIndex = Math.floor(Math.random() * playlistTracks.length);
-            } else {
-                if (currentIndex !== -1) {
-                    prevIndex = (currentIndex - 1 + playlistTracks.length) % playlistTracks.length;
+                playbackEngine.setQueue(entries, 0, {
+                    sourcePlaylistId: playlist.id,
+                    autoplay: true,
+                    userInitiated: true
+                });
+                return;
+            }
+            playbackEngine.toggle(true);
+            if (playbackEngine.state.intent === 'playing') {
+                // Still inside the user gesture, after audio.play(): start
+                // timing announces here; end timing silently unlocks speech.
+                ensureSpeechJob();
+                evaluateSpeechJob();
+                unlockSpeechFromGesture();
+            }
+        }
+
+        function playNextTrack() {
+            if (!playbackEngine?.currentEntry) {
+                togglePlayback();
+                return;
+            }
+            playbackEngine.next({ auto: false, userInitiated: true });
+        }
+
+        function playPreviousTrack() {
+            if (!playbackEngine?.currentEntry) return;
+            playbackEngine.prev({ userInitiated: true });
+        }
+
+        function seekPlaybackBy(delta) {
+            if (playbackEngine) playbackEngine.seekBy(delta);
+        }
+
+        function isModalSelectionCurrent() {
+            const entry = playbackEngine?.currentEntry;
+            return !!(entry && modalMusic && modalVocal &&
+                entry.key === makePlaylistTrackKey(modalMusic.id, modalVocal));
+        }
+
+        function toggleModalPlayback() {
+            if (!modalMusic || !modalVocal) {
+                showToast('ボーカルが選択されていません。');
+                return;
+            }
+            if (isModalSelectionCurrent()) togglePlayback();
+            else playSingleTrack(modalMusic, modalVocal);
+        }
+
+        function seekModalBy(delta) {
+            if (isModalSelectionCurrent()) seekPlaybackBy(delta);
+        }
+
+        function savePlaybackState(snapshot) {
+            if (!snapshot || !snapshot.entryKey) {
+                safeStorage.remove(PLAYBACK_STATE_KEY);
+                return;
+            }
+            safeStorage.set(PLAYBACK_STATE_KEY, JSON.stringify(snapshot));
+        }
+
+        function restorePlaybackState() {
+            if (!playbackEngine) return false;
+            let saved = null;
+            try {
+                const raw = safeStorage.get(PLAYBACK_STATE_KEY);
+                if (!raw) return false;
+                saved = JSON.parse(raw);
+            } catch (e) {
+                return false;
+            }
+            if (!saved || typeof saved !== 'object' || saved.musicId == null) return false;
+            const music = musicById.get(String(saved.musicId));
+            if (!music) return false;
+            const mVocals = vocalMap.get(music.id) || [];
+            const vocal = mVocals.find(v => String(v.assetbundleName || '') === String(saved.vocalKey || '')) ||
+                getDefaultVocal(music, mVocals);
+            if (!vocal) return false;
+
+            const playlist = saved.sourcePlaylistId
+                ? playlists.find(p => p.id === saved.sourcePlaylistId)
+                : null;
+            let entries = playlist ? buildQueueEntries(playlist) : [];
+            const startKey = makePlaylistTrackKey(music.id, vocal);
+            let startIndex = entries.findIndex(entry => entry.key === startKey);
+            if (startIndex < 0) {
+                const single = buildPlaybackEntry(music, vocal, playlist ? playlist.id : null);
+                if (!single) return false;
+                entries = [single];
+                startIndex = 0;
+            }
+            // Restore paused; never autoplay on launch.
+            return playbackEngine.restore(entries, startIndex, {
+                sourcePlaylistId: playlist ? playlist.id : null,
+                position: Number(saved.position) || 0
+            });
+        }
+
+        function handleEngineNotice(code) {
+            if (code === 'blocked') {
+                showToast('自動再生がブロックされました。再生ボタンを押してください。');
+            } else if (code === 'track-failed-skip') {
+                showToast('音声の読み込みに失敗したため、次の曲へ進みます。');
+            } else if (code === 'all-failed') {
+                showToast('音声の読み込みに失敗しました。');
+            }
+        }
+
+        function handleEngineEvent(type, detail = {}) {
+            const entry = detail.entry || playbackEngine?.currentEntry || null;
+
+            if (type === 'track') {
+                currentMusic = entry?.payload?.music || null;
+                currentVocal = entry?.payload?.vocal || null;
+                playingPlaylistId = detail.state?.sourcePlaylistId ?? null;
+                if (entry) {
+                    createSpeechJob(entry, detail);
+                    if (detail.state?.intent === 'playing') {
+                        evaluateSpeechJob();
+                        if (detail.userInitiated) unlockSpeechFromGesture();
+                    }
+                } else {
+                    cancelSpeechJob(true);
                 }
+                updatePlayerPageInfo();
+                syncPlaybackUI();
+                updatePositionUI(true);
+                return;
             }
 
-            const prevTrack = playlistTracks[prevIndex];
-            if (!prevTrack) return;
-            loadPlayerAudio(prevTrack.music, prevTrack.vocal, true, playingPlaylist.id, false);
-        }
-
-        function loadModalAudio(music, vocal, autoPlay = false) {
-            mAudioToken++;
-            mCurrentMusic = music;
-            mCurrentVocal = vocal;
-            mAudioRetryCount = 0;
-            const baseUrl = getAudioBaseUrl(vocal);
-
-            const currentUrl = mAudio.src ? mAudio.src.split('?')[0] : '';
-            const isNewSrc = currentUrl !== baseUrl;
-
-            if (!baseUrl) {
-                try { mAudio.pause(); } catch (e) {}
-                mAudio.removeAttribute('src');
-                try { mAudio.load(); } catch (e) {}
-            } else if (isNewSrc) {
-                mAudio.pause();
-                mAudio.src = baseUrl;
-                safeSeek(mAudio, 0);
-                mAudio.load();
-            } else if (mAudio.ended) {
-                safeSeek(mAudio, skipSilenceStart(mAudio));
+            if (type === 'playing') {
+                ensureSpeechJob(detail);
+                evaluateSpeechJob();
+                syncPlaybackUI();
+                updatePositionUI(true);
+                return;
             }
 
-            setupMediaSession(music, vocal, mAudio, false);
-
-            const mVSel = document.getElementById('modal-vocal-selector');
-            if (mVSel) {
-                createVocalSelectorDOM(mVSel, music, vocalMap.get(music.id) || [], true);
+            if (type === 'pause') {
+                cancelSpeechUtterance();
+                syncPlaybackUI();
+                updatePositionUI(true);
+                return;
             }
 
-            syncModalUI();
-
-            if (autoPlay && baseUrl) {
-                startModalPlay();
-            }
-        }
-
-        function startModalPlay() {
-            clearPlayerAudioPrefetch();
-            const token = mAudioToken;
-            if (!pAudio.paused) {
-                pAudio.pause();
-                syncPlayerUI();
+            if (type === 'metadata') {
+                if (speechInfoSettings.timing === 'end') evaluateSpeechJob();
+                updatePositionUI(true);
+                return;
             }
 
-            const resetPositionIfNeeded = () => {
-                if (mAudio.ended || (mAudio.duration && mAudio.currentTime >= mAudio.duration - 0.5)) {
-                    safeSeek(mAudio, skipSilenceStart(mAudio));
-                } else if (skipSilence && mAudio.currentTime < 0.5) {
-                    safeSeek(mAudio, skipSilenceStart(mAudio));
+            if (type === 'position') {
+                checkSpeechEndDue();
+                if (detail.seek && speechInfoSettings.timing === 'end') {
+                    const job = speechJob;
+                    if (job && !job.announced && !job.queued) scheduleEndSpeech(job);
                 }
-            };
+                updatePositionUI(detail.seek === true);
+                return;
+            }
 
-            const doPlay = () => {
-                if (token !== mAudioToken) return;
-                resetPositionIfNeeded();
-                const playPromise = mAudio.play();
-                if (playPromise !== undefined) {
-                    playPromise.then(() => {
-                        if (token !== mAudioToken) return;
-                        mAudioRetryCount = 0;
-                    }).catch(e => {
-                        if (token !== mAudioToken) return;
-                        if (e.name !== 'NotAllowedError' && mAudioRetryCount < 2 && mCurrentVocal) {
-                            mAudioRetryCount++;
-                            const baseUrl = getAudioBaseUrl(mCurrentVocal);
-                            if (!baseUrl) { syncModalUI(); return; }
-                            const savedTime = isFinite(mAudio.currentTime) ? mAudio.currentTime : 0;
-                            mAudio.src = `${baseUrl}?t=${Date.now()}`;
-                            mAudio.load();
-                            mAudio.addEventListener('canplay', () => {
-                                if (token !== mAudioToken) return;
-                                if (savedTime > 0) safeSeek(mAudio, savedTime);
-                                const retryPromise = mAudio.play();
-                                if (retryPromise !== undefined) retryPromise.catch(()=>syncModalUI());
-                            }, { once: true });
-                        } else {
-                            syncModalUI();
-                        }
-                    });
+            if (type === 'persist') {
+                savePlaybackState(detail.snapshot);
+                return;
+            }
+
+            if (type === 'ended-queue') {
+                // Let an end announcement finish naturally; the next explicit
+                // play creates a fresh announcement job.
+                speechFreshJobOnNextPlay = true;
+                syncPlaybackUI();
+                updatePositionUI(true);
+                return;
+            }
+
+            if (type === 'state') {
+                if (detail.state) playingPlaylistId = detail.state.sourcePlaylistId ?? null;
+                if (detail.state?.intent === 'idle') {
+                    cancelSpeechUtterance();
+                    speechFreshJobOnNextPlay = true;
                 }
-            };
-
-            if (mAudio.readyState >= 1) {
-                doPlay();
-            } else {
-                mAudio.load();
-                mAudio.addEventListener('loadedmetadata', () => { if (token === mAudioToken) doPlay(); }, { once: true });
+                if (detail.state?.status === 'blocked' || detail.state?.status === 'error') {
+                    cancelSpeechUtterance();
+                }
+                if (detail.userInitiated && detail.state?.intent === 'playing') {
+                    ensureSpeechJob(detail);
+                    evaluateSpeechJob();
+                    unlockSpeechFromGesture();
+                }
+                syncPlaybackUI();
             }
         }
 
-        function toggleModalPlay() {
-            if (mAudio.paused) startModalPlay();
-            else mAudio.pause();
+        function createPlaybackEngine() {
+            if (playbackEngine) return playbackEngine;
+            if (typeof window.PlaybackEngine !== 'function') return null;
+            const audio = new Audio();
+            audio.preload = 'metadata';
+            audio.playsInline = true;
+            playbackEngine = new window.PlaybackEngine({
+                audio,
+                createPreloader: () => new Audio(),
+                mediaSession: 'mediaSession' in navigator ? navigator.mediaSession : null,
+                MediaMetadata: typeof window.MediaMetadata === 'function' ? window.MediaMetadata : null,
+                audioSession: navigator.audioSession || null,
+                isVisible: () => document.visibilityState === 'visible',
+                shuffle: isShuffle,
+                repeatMode,
+                getStartOffset: () => skipSilence ? 8 : 0,
+                onEvent: handleEngineEvent,
+                onNotice: handleEngineNotice
+            });
+            return playbackEngine;
         }
-        
-        function updateMediaSessionPositionState(audio) {
-            if ('mediaSession' in navigator && !isNaN(audio.duration) && !isNaN(audio.currentTime)) {
-                try {
-                    navigator.mediaSession.setPositionState({
-                        duration: audio.duration,
-                        playbackRate: audio.playbackRate,
-                        position: audio.currentTime
-                    });
-                } catch (e) {}
-            }
-        }
-        
-        // 12. Stable player elements, looked up once. Modal elements are
-        // recreated on every openDetail and are deliberately not cached here.
+
         const uiRefs = {};
         function uiRef(id) {
             if (!(id in uiRefs)) uiRefs[id] = document.getElementById(id);
             return uiRefs[id];
         }
 
-        function syncPlayerUI() {
-            const isP = !pAudio.paused;
-            const pIcon = uiRef('p-play-icon');
-            const mIcon = uiRef('mini-play-icon');
+        function syncPlaybackUI() {
+            const state = playbackEngine?.state;
+            const intent = state?.intent || 'idle';
+            const status = state?.status || 'idle';
+            const showPause = intent === 'playing' &&
+                status !== 'blocked' && status !== 'error' && status !== 'ended';
+
+            const playerIcon = uiRef('p-play-icon');
+            const miniIcon = uiRef('mini-play-icon');
             const miniPlayer = uiRef('mini-player');
-            if(pIcon) pIcon.textContent = isP ? 'pause' : 'play_arrow';
-            if(mIcon) mIcon.textContent = isP ? 'pause' : 'play_arrow';
-            if (miniPlayer) miniPlayer.classList.toggle('mini-playing', isP);
-            updatePositionState(pAudio);
-            updateMediaSessionPositionState(pAudio);
+            if (playerIcon) playerIcon.textContent = showPause ? 'pause' : 'play_arrow';
+            if (miniIcon) miniIcon.textContent = showPause ? 'pause' : 'play_arrow';
+            if (miniPlayer) miniPlayer.classList.toggle('mini-playing', showPause);
+
+            const playerSeekBar = uiRef('p-seek-bar');
+            if (playerSeekBar) playerSeekBar.disabled = !playbackEngine?.currentEntry;
+
+            const modalIsCurrent = isModalSelectionCurrent();
+            const modalIcon = document.getElementById('play-icon');
+            if (modalIcon) modalIcon.textContent = modalIsCurrent && showPause ? 'pause' : 'play_arrow';
+            const modalSeekBar = document.getElementById('seek-bar');
+            if (modalSeekBar) modalSeekBar.disabled = !modalIsCurrent;
+            ['btn-back-10', 'btn-back-5', 'btn-forward-5', 'btn-forward-10'].forEach((id) => {
+                const button = document.getElementById(id);
+                if (button) button.disabled = !modalIsCurrent;
+            });
+
+            updateMiniPlayerVisibility();
         }
 
-        function syncModalUI() {
-            const isP = !mAudio.paused;
-            const icon = document.getElementById('play-icon');
-            if(icon) icon.textContent = isP ? 'pause' : 'play_arrow';
-            updatePositionState(mAudio);
-            updateMediaSessionPositionState(mAudio);
-        }
-
-        function updatePositionState(audio) {
-            const duration = audio.duration || 0;
-            const current = audio.currentTime || 0;
-            const isPlayer = (audio === pAudio);
-
-            if (isPlayer) {
-                if (!pIsSeeking) {
-                    const sb = uiRef('p-seek-bar');
-                    if (sb && duration > 0) sb.value = (current / duration) * 100;
-                    const tc = uiRef('p-time-current');
-                    if (tc) tc.textContent = formatTime(current);
-                }
-                const td = uiRef('p-time-duration');
-                if (td) td.textContent = formatTime(duration);
-
-                const miniProg = uiRef('mini-progress');
-                if (miniProg && duration > 0) miniProg.style.transform = `scaleX(${current / duration})`;
-            } else {
-                if (!mIsSeeking) {
-                    const sb = document.getElementById('seek-bar');
-                    if (sb && duration > 0) sb.value = (current / duration) * 100;
-                    const tc = document.getElementById('time-current');
-                    if (tc) tc.textContent = formatTime(current);
-                }
-                const td = document.getElementById('time-duration');
-                if (td) td.textContent = formatTime(duration);
-            }
-        }
-
-        let lastMainPositionUpdate = 0;
-        let lastModalPositionUpdate = 0;
-
-        function handleThrottledPositionUpdate(audio) {
-            // 画面が非表示の間は進捗DOMの更新を止め、長時間のバックグラウンド再生による負荷を抑える。
-            if (document.visibilityState !== 'visible') return;
-
+        function updatePositionUI(force = false) {
+            if (!force && document.visibilityState !== 'visible') return;
             const now = performance.now();
-            if (audio === pAudio) {
-                if (now - lastMainPositionUpdate < 750) return;
-                lastMainPositionUpdate = now;
-            } else {
-                if (now - lastModalPositionUpdate < 750) return;
-                lastModalPositionUpdate = now;
+            if (!force && now - lastPositionUiUpdate < 750) return;
+            lastPositionUiUpdate = now;
+
+            const audio = playbackEngine?.audio;
+            const duration = audio && Number.isFinite(audio.duration) ? audio.duration : 0;
+            const current = audio && Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+            const ratio = duration > 0 ? Math.max(0, Math.min(1, current / duration)) : 0;
+
+            if (!playerIsSeeking) {
+                const seekBar = uiRef('p-seek-bar');
+                if (seekBar) seekBar.value = ratio * 100;
+                const timeCurrent = uiRef('p-time-current');
+                if (timeCurrent) timeCurrent.textContent = formatTime(current);
             }
-            updatePositionState(audio);
+            const timeDuration = uiRef('p-time-duration');
+            if (timeDuration) timeDuration.textContent = formatTime(duration);
+            const miniProgress = uiRef('mini-progress');
+            if (miniProgress) miniProgress.style.transform = `scaleX(${ratio})`;
+
+            const modalIsCurrent = isModalSelectionCurrent();
+            if (!modalIsSeeking) {
+                const modalSeekBar = document.getElementById('seek-bar');
+                if (modalSeekBar) modalSeekBar.value = modalIsCurrent ? ratio * 100 : 0;
+                const modalCurrent = document.getElementById('time-current');
+                if (modalCurrent) modalCurrent.textContent = formatTime(modalIsCurrent ? current : 0);
+            }
+            const modalDuration = document.getElementById('time-duration');
+            if (modalDuration) modalDuration.textContent = formatTime(modalIsCurrent ? duration : 0);
         }
 
-
-        // 5. Audio load error: retry once with a cache-buster, then (player) move
-        // on to the next track instead of sitting silent on a dead track.
-        function handlePlayerAudioError() {
-            syncPlayerUI();
-            if (!pCurrentMusic || !pCurrentVocal) return;
-            if (pAudioRetryCount < 1) {
-                pAudioRetryCount++;
-                const baseUrl = getAudioBaseUrl(pCurrentVocal);
-                if (!baseUrl) return;
-                try {
-                    pAudio.src = `${baseUrl}?t=${Date.now()}`;
-                    pAudio.load();
-                    const retryPromise = pAudio.play();
-                    if (retryPromise !== undefined) retryPromise.catch(() => syncPlayerUI());
-                } catch (e) {}
-                return;
+        function handlePlaylistStorageEvent(event) {
+            if (event.key !== PLAYLIST_STORAGE_KEY || event.newValue == null) return;
+            const previousActiveId = activePlaylistId;
+            loadPlaylists();
+            playlistTrackListCache.clear();
+            if (!playlists.some(p => p.id === activePlaylistId)) {
+                activePlaylistId = DEFAULT_PLAYLIST_ID;
             }
-            const tracks = getPlayingPlaylistTrackList();
-            if (tracks.length <= 1) {
-                alert('音声の読み込みに失敗しました。');
-                return;
+            renderPlaylistSelection();
+            const activeView = document.getElementById('playlist-active-view');
+            if (activeView && activeView.style.display !== 'none') {
+                if (previousActiveId !== activePlaylistId) showPlaylistSelectionView();
+                else {
+                    renderPlayerList();
+                    updatePlayerPageInfo();
+                }
             }
-            alert('音声の読み込みに失敗したため、次の曲へ進みます。');
-            // playNext(false): advance without the repeat-one restart, which
-            // would just reload the same broken track.
-            playNext(false);
+            // The playing queue snapshot is intentionally untouched.
+            syncPlayingCardClasses();
         }
 
-        function handleModalAudioError() {
-            syncModalUI();
-            if (!mCurrentMusic || !mCurrentVocal) return;
-            if (mAudioRetryCount < 1) {
-                mAudioRetryCount++;
-                const baseUrl = getAudioBaseUrl(mCurrentVocal);
-                if (!baseUrl) return;
-                try {
-                    mAudio.src = `${baseUrl}?t=${Date.now()}`;
-                    mAudio.load();
-                    const retryPromise = mAudio.play();
-                    if (retryPromise !== undefined) retryPromise.catch(() => syncModalUI());
-                } catch (e) {}
-                return;
-            }
-            alert('音声の読み込みに失敗しました。');
-        }
+        let playbackListenersBound = false;
+        function setupPlaybackListeners() {
+            if (playbackListenersBound) return;
+            playbackListenersBound = true;
 
-        function setupAudioListeners() {
-            pAudio.addEventListener('play', () => { syncPlayerUI(); scheduleSpeechForCurrentTrack(); scheduleNextTrackAudioPrefetch(); });
-            pAudio.addEventListener('pause', syncPlayerUI);
-            pAudio.addEventListener('ended', () => {
-                syncPlayerUI();
-                if (speechInfoSettings.timing === 'end' && speechInfoSettings.enabled && pCurrentMusic) {
-                    const synthesis = getSpeechSynthesis();
-                    if (pSpeechAnnouncePending || synthesis?.speaking || synthesis?.pending) {
-                        // 曲終了時にまだ読み上げが開始されていない場合は、スケジュール遅延や
-                        // バックグラウンド復帰による取りこぼしを防ぐため、この時点で強制開始する。
-                        // 発話完了/失敗後に次曲へ進むため、曲終了イベントだけでは次曲へ進めない。
-                        pSpeechTrackEndedWaiting = true;
-                        if (pSpeechAnnouncePending && !pSpeechAnnouncedForCurrentTrack) {
-                            if (!speakPlayerMusicInfo()) {
-                                // Speech could not start (no voice / nothing to
-                                // say): do not strand playback on the finished
-                                // track; advance instead.
-                                pSpeechTrackEndedWaiting = false;
-                                playNext(true);
-                            }
-                        }
-                        return;
-                    }
-                }
-                pSpeechTrackEndedWaiting = false;
-                playNext(true);
-            });
-            pAudio.addEventListener('timeupdate', () => handleThrottledPositionUpdate(pAudio));
-            pAudio.addEventListener('loadedmetadata', () => { updatePositionState(pAudio); if (!pAudio.paused) scheduleSpeechForCurrentTrack(); });
-            pAudio.addEventListener('error', handlePlayerAudioError);
-
-            const pSeekBar = document.getElementById('p-seek-bar');
-            const startSeekP = () => { pIsSeeking = true; };
-            const finishSeekP = (e) => {
-                try {
-                    if (pIsSeeking) safeSeek(pAudio, (e.target.value / 100) * (pAudio.duration || 0));
-                } finally {
-                    pIsSeeking = false;
-                    updatePositionState(pAudio);
-                    updateMediaSessionPositionState(pAudio);
-                }
-            };
-            pSeekBar.addEventListener('mousedown', startSeekP);
-            pSeekBar.addEventListener('touchstart', startSeekP, { passive: true });
-            pSeekBar.addEventListener('input', (e) => {
-                if (pAudio.duration) {
-                    const time = (e.target.value / 100) * pAudio.duration;
-                    document.getElementById('p-time-current').textContent = formatTime(time);
-                }
-            });
-            pSeekBar.addEventListener('change', finishSeekP);
-            pSeekBar.addEventListener('mouseup', finishSeekP);
-            pSeekBar.addEventListener('touchend', finishSeekP);
-
-            mAudio.addEventListener('play', syncModalUI);
-            mAudio.addEventListener('pause', syncModalUI);
-            mAudio.addEventListener('ended', () => {
-                syncModalUI();
-            });
-            mAudio.addEventListener('timeupdate', () => handleThrottledPositionUpdate(mAudio));
-            mAudio.addEventListener('loadedmetadata', () => updatePositionState(mAudio));
-            mAudio.addEventListener('error', handleModalAudioError);
-        }
-
-        function setupMediaSession(music, vocal, audioEl, isMainPlayer) {
-            if ('mediaSession' in navigator) {
-                let vocalName = '';
-                if (vocal) {
-                    const names = getMusicVocalCharacterNames(vocal);
-                    vocalName = vocal.displayName || names.join(', ') || 'Unknown Vocal';
-                }
-                
-                navigator.mediaSession.metadata = new MediaMetadata({
-                    title: music.title,
-                    artist: vocalName,
-                    album: 'Sekai Music DB',
-                    artwork: [
-                        { src: getJacketUrl(music.id), sizes: '512x512', type: 'image/webp' }
-                    ]
-                });
-
-                if (isMainPlayer) {
-                    navigator.mediaSession.setActionHandler('seekbackward', () => {
-                        seekBy(audioEl, -10);
-                        updatePositionState(audioEl);
-                        updateMediaSessionPositionState(audioEl);
-                    });
-
-                    navigator.mediaSession.setActionHandler('seekforward', () => {
-                        seekBy(audioEl, 10);
-                        updatePositionState(audioEl);
-                        updateMediaSessionPositionState(audioEl);
-                    });
-                    
+            const seekBar = document.getElementById('p-seek-bar');
+            if (seekBar) {
+                const startSeek = () => { playerIsSeeking = true; };
+                const finishSeek = (event) => {
                     try {
-                        navigator.mediaSession.setActionHandler('previoustrack', null);
-                        navigator.mediaSession.setActionHandler('nexttrack', null);
-                    } catch(e) {}
-                }
+                        if (playerIsSeeking && playbackEngine?.audio &&
+                            Number.isFinite(playbackEngine.audio.duration)) {
+                            playbackEngine.seekTo((event.target.value / 100) * playbackEngine.audio.duration);
+                        }
+                    } finally {
+                        playerIsSeeking = false;
+                        updatePositionUI(true);
+                    }
+                };
+                seekBar.addEventListener('mousedown', startSeek);
+                seekBar.addEventListener('touchstart', startSeek, { passive: true });
+                seekBar.addEventListener('input', (event) => {
+                    if (playbackEngine?.audio?.duration) {
+                        const time = (event.target.value / 100) * playbackEngine.audio.duration;
+                        const timeCurrent = document.getElementById('p-time-current');
+                        if (timeCurrent) timeCurrent.textContent = formatTime(time);
+                    }
+                });
+                seekBar.addEventListener('change', finishSeek);
+                seekBar.addEventListener('mouseup', finishSeek);
+                seekBar.addEventListener('touchend', finishSeek);
             }
-        }
 
-        document.addEventListener('visibilitychange', () => {
-            if (document.visibilityState !== 'visible') {
-                clearPlayerAudioPrefetch();
-                return;
-            }
-            if (!pAudio.paused) scheduleNextTrackAudioPrefetch();
-        });
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState !== 'visible') {
+                    // Persist only. Do not cancel speech or prefetch merely
+                    // because the page became hidden.
+                    if (playbackEngine) playbackEngine.persistNow();
+                    return;
+                }
+                evaluateSpeechJob();
+                syncPlaybackUI();
+                updatePositionUI(true);
+            });
+            window.addEventListener('pagehide', () => {
+                if (playbackEngine) playbackEngine.persistNow();
+            });
+            window.addEventListener('storage', handlePlaylistStorageEvent);
+        }
 
         window.addEventListener('DOMContentLoaded', init);
 
-        // PWA: Service Worker registration only; existing application logic is unchanged.
         if ('serviceWorker' in navigator) {
-            window.addEventListener('load', () => {
-                navigator.serviceWorker.register('./sw.js', { scope: './' }).catch((error) => {
+            window.addEventListener('load', async () => {
+                try {
+                    const registration = await navigator.serviceWorker.register('./sw.js', { scope: './' });
+                    const notifyUpdate = () => {
+                        if (navigator.serviceWorker.controller) {
+                            showToast('新しいバージョンがあります。', '再読み込み', () => window.location.reload());
+                        }
+                    };
+                    if (registration.waiting) notifyUpdate();
+                    registration.addEventListener('updatefound', () => {
+                        const worker = registration.installing;
+                        if (!worker) return;
+                        worker.addEventListener('statechange', () => {
+                            if (worker.state === 'installed') notifyUpdate();
+                        });
+                    });
+                } catch (error) {
                     console.warn('PWA Service Worker registration failed:', error);
-                });
+                }
             });
         }
     </script>

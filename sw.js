@@ -1,7 +1,9 @@
-const CACHE_NAME = 'sekai-music-db-pwa-v2';
+const CACHE_PREFIX = 'sekai-music-db-pwa-';
+const CACHE_NAME = `${CACHE_PREFIX}v3`;
 const APP_SHELL = [
   './',
   './index.html',
+  './js/playback-engine.js',
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
@@ -10,7 +12,21 @@ const APP_SHELL = [
 ];
 // Required for a working install; the icons are optional (one missing icon
 // must not fail the whole install the way cache.addAll used to).
-const REQUIRED_SHELL = new Set(['./', './index.html', './manifest.json']);
+const REQUIRED_SHELL = new Set([
+  './',
+  './index.html',
+  './js/playback-engine.js',
+  './manifest.json'
+]);
+const NAVIGATION_TIMEOUT_MS = 3500;
+
+function shellCacheKey(path) {
+  return new URL(path, self.registration.scope).href;
+}
+
+const SHELL_CACHE_KEYS = new Map(
+  APP_SHELL.map((path) => [shellCacheKey(path), shellCacheKey(path === './' ? './index.html' : path)])
+);
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
@@ -33,31 +49,46 @@ self.addEventListener('activate', (event) => {
     caches.keys()
       .then((keys) => Promise.all(
         keys
-          .filter((key) => key !== CACHE_NAME)
+          .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
           .map((key) => caches.delete(key))
       ))
       .then(() => self.clients.claim())
   );
 });
 
+async function fetchWithTimeout(request, timeoutMs) {
+  if (typeof AbortController === 'undefined') return fetch(request);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(request, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
+  // Cross-origin DB JSON, audio and images are deliberately not handled:
+  // intercepting media can break Range/CORS behavior, and playback must not
+  // depend on the service worker.
   if (url.origin !== self.location.origin) return;
 
   if (request.mode === 'navigate') {
     event.respondWith((async () => {
+      const indexKey = shellCacheKey('./index.html');
       try {
-        const response = await fetch(request);
+        const response = await fetchWithTimeout(request, NAVIGATION_TIMEOUT_MS);
         if (response && response.ok) {
           const cache = await caches.open(CACHE_NAME);
-          cache.put(request, response.clone());
+          await cache.put(indexKey, response.clone());
         }
         return response;
       } catch (e) {
-        const cached = await caches.match('./index.html');
+        const cached = await caches.match(indexKey);
         if (cached) return cached;
         // Never respondWith(undefined): a real offline page as last resort.
         return new Response(
@@ -70,16 +101,30 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Same-origin static assets: cache-first, network fallback, and cache
-  // successful network responses so the shell works offline.
+  // Only the known same-origin app shell is cached. Other same-origin URLs
+  // go straight to the network so the cache cannot grow without bound.
+  const normalizedUrl = new URL(url.href);
+  normalizedUrl.search = '';
+  normalizedUrl.hash = '';
+  const cacheKey = SHELL_CACHE_KEYS.get(normalizedUrl.href);
+  if (!cacheKey) return;
+
+  // Stale-while-revalidate for the static shell.
   event.respondWith((async () => {
-    const cached = await caches.match(request);
-    if (cached) return cached;
-    const response = await fetch(request);
-    if (response && response.ok) {
-      const cache = await caches.open(CACHE_NAME);
-      cache.put(request, response.clone());
+    const cache = await caches.open(CACHE_NAME);
+    const cached = await cache.match(cacheKey);
+    const networkUpdate = (async () => {
+      const response = await fetch(request);
+      if (response && response.ok) {
+        await cache.put(cacheKey, response.clone());
+      }
+      return response;
+    })();
+
+    if (cached) {
+      event.waitUntil(networkUpdate.catch(() => {}));
+      return cached;
     }
-    return response;
+    return networkUpdate;
   })());
 });
