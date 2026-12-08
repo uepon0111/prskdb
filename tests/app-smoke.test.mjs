@@ -508,8 +508,12 @@ async function bootApp({ storageSeed = {}, fixtures = makeFixtures(), fetchOverr
 
 /* ---------------------------------------------------------------- tests */
 
-test('smoke: init renders list progressively and search filter applies', async () => {
+test('smoke: library renders progressively on entry and search filter applies', async () => {
     const app = await bootApp();
+    // The hidden library is not rendered during init (home is initial);
+    // entering it renders the first progressive batch.
+    assert.equal(app.byId('music-list').querySelectorAll('.music-item').length, 0);
+    app.byId('menu-view-list').click();
     const list = app.byId('music-list');
     assert.equal(list.querySelectorAll('.music-item').length, 40);
     // Sentinel intersection appends the rest.
@@ -735,6 +739,7 @@ test('smoke: corrupt playlist JSON is backed up, app still starts', async () => 
         storageSeed: { sekaiMusicPlaylists_v1: '{broken json' }
     });
     assert.equal(app.storage.get('sekaiMusicPlaylists_v1:corrupt-backup'), '{broken json');
+    app.byId('menu-view-list').click();
     assert.ok(app.byId('music-list').querySelectorAll('.music-item').length > 0);
 });
 
@@ -778,6 +783,7 @@ test('smoke: master data falls back to Uni when the primary source fails', async
             return null;
         },
     });
+    app.byId('menu-view-list').click();
     assert.equal(app.byId('music-list').querySelectorAll('.music-item').length, 40);
     // Recovered via fallback: no partial-data warning banner.
     assert.ok(!app.document.body.textContent.includes('一部のデータが読み込めませんでした'));

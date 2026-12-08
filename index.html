@@ -3301,9 +3301,32 @@
             updateMiniPlayerVisibility();
         }
 
+        let deferredImageObserver = null;
+        function deferImage(img, url) {
+            if (typeof IntersectionObserver !== 'function') {
+                img.src = url;
+                return;
+            }
+            img.dataset.src = url;
+            if (!deferredImageObserver) {
+                deferredImageObserver = new IntersectionObserver(entries => {
+                    entries.forEach(entry => {
+                        if (!entry.isIntersecting) return;
+                        const target = entry.target;
+                        deferredImageObserver.unobserve(target);
+                        if (target.dataset.src) {
+                            target.src = target.dataset.src;
+                            delete target.dataset.src;
+                        }
+                    });
+                }, { root: null, rootMargin: '300px', threshold: 0 });
+            }
+            deferredImageObserver.observe(img);
+        }
+
         // Jacket mosaic thumbnail (up to 4 jackets) shared by the home
         // shortcuts and the playlist selection cards, as in the mock.
-        function createPlaylistMosaic(playlist, className) {
+        function createPlaylistMosaic(playlist, className, defer = false) {
             const songIds = playlist.default
                 ? musics.slice(0, 4).map(m => m.id)
                 : (Array.isArray(playlist.tracks)
@@ -3316,10 +3339,12 @@
             } else {
                 songIds.forEach(id => {
                     const img = document.createElement('img');
-                    img.src = getJacketUrl(id);
-                    img.alt = '';
                     img.loading = 'lazy';
                     img.decoding = 'async';
+                    img.fetchPriority = 'low';
+                    if (defer) deferImage(img, getJacketUrl(id));
+                    else img.src = getJacketUrl(id);
+                    img.alt = '';
                     img.onerror = function () { handleImageError(this); };
                     mosaic.appendChild(img);
                 });
@@ -4125,7 +4150,6 @@
                 setupUI();
                 setupPlayerUI();
                 updateRepeatShuffleUI();
-                renderList();
                 restorePlaybackState();
                 renderHome();
                 syncPlaybackUI();
@@ -5098,7 +5122,7 @@
                     const card = document.createElement('button');
                     card.type = 'button';
                     card.className = 'home-card home-playlist-card';
-                    const mosaic = createPlaylistMosaic(playlist, 'home-playlist-mosaic');
+                    const mosaic = createPlaylistMosaic(playlist, 'home-playlist-mosaic', true);
                     const count = playlist.default
                         ? musics.length
                         : (Array.isArray(playlist.tracks) ? playlist.tracks.length : (playlist.songIds || []).length);
@@ -5161,7 +5185,7 @@
                     btn.type = 'button';
                     btn.className = 'char-entrance';
                     btn.setAttribute('aria-label', `${name}の曲を探す`);
-                    const img = createCharacterIcon(c.id, name, false);
+                    const img = createCharacterIcon(c.id, name, false, true);
                     img.loading = 'lazy';
                     const label = document.createElement('span');
                     label.textContent = name;
@@ -5819,9 +5843,13 @@
             if (title && playlist) title.textContent = playlist.name;
         }
 
-        function createCharacterIcon(characterId, name, withTitle) {
+        function createCharacterIcon(characterId, name, withTitle, defer = false) {
             const img = document.createElement('img');
-            img.src = getCharacterImageUrl(characterId);
+            img.loading = 'lazy';
+            img.decoding = 'async';
+            img.fetchPriority = 'low';
+            if (defer) deferImage(img, getCharacterImageUrl(characterId));
+            else img.src = getCharacterImageUrl(characterId);
             img.alt = name;
             if (withTitle) img.title = name;
             img.onerror = function() {
