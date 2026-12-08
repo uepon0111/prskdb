@@ -224,3 +224,19 @@ test('recommendations favour familiar creators and fewer plays', () => {
     assert.ok(picked.includes(1), `expected unplayed familiar-creator track in ${picked}`);
     assert.ok(!picked.includes(2), `heavily played track should not dominate: ${picked}`);
 });
+
+
+test('creator names colliding with Object.prototype still aggregate', () => {
+    let stats = Rec.emptyStats();
+    stats = Rec.recordListen(stats, {
+        musicId: '1', unit: 'idol', characters: [],
+        creators: ['constructor', '__proto__']
+    }, 1000);
+    stats = Rec.recordListen(stats, {
+        musicId: '2', unit: 'idol', characters: [],
+        creators: ['constructor']
+    }, 2000);
+    const roundTripped = Rec.parseStats(Rec.serializeStats(stats));
+    assert.equal(roundTripped.creators['constructor'], 2);
+    assert.equal(roundTripped.creators['__proto__'], 1);
+});

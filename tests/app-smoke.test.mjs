@@ -1165,7 +1165,7 @@ test('smoke: picker browse redesign and player-bottom lyrics placement', () => {
         'playlist-picker-selected-tray', 'playlist-picker-clear-all']) {
         assert.ok(indexHtml.includes(id), `picker should include ${id}`);
     }
-    assert.ok(indexHtml.includes('Core.filterAndSortMusics(musics, playlistPickerFilter)'),
+    assert.ok(indexHtml.includes('Core.filterAndSortMusics(musics, playlistPickerFilter, filterResultCache)'),
         'picker should reuse the shared filter/sort engine');
     assert.ok(indexHtml.includes('renderPlaylistPickerTray'),
         'selection should stay visible in a tray while browsing');
@@ -1180,4 +1180,53 @@ test('smoke: picker browse redesign and player-bottom lyrics placement', () => {
     const listAt = indexHtml.indexOf('id="player-music-list"');
     assert.ok(bottomAt < lyricsAt && lyricsAt < listAt,
         'lyrics panel should precede the playlist inside player-bottom');
+});
+
+
+test('smoke: full-audit interaction regressions stay fixed', () => {
+    const css = fs.readFileSync(path.join(repoDir, 'css/redesign.css'), 'utf8');
+    const sw = fs.readFileSync(path.join(repoDir, 'sw.js'), 'utf8');
+    // Keyboard seek: input must enter the seeking state.
+    assert.ok(indexHtml.includes('options.setSeeking(true);'),
+        'seek input should enter seeking state for keyboard operation');
+    // Closing lyrics hands the mobile bottom area back to the queue.
+    assert.ok(indexHtml.includes("if (!lyricsPanelOpen) {") &&
+        indexHtml.includes("setPlayerBottomTab('queue');"),
+        'closing lyrics should restore the queue tab');
+    // Escape closes an open filter panel.
+    assert.ok(indexHtml.includes('const openFilterPanel ='),
+        'Escape should close filter panels');
+    // Library reset clears the immediately-applied search too.
+    assert.ok(indexHtml.includes("filter.active.searchTerm = '';"),
+        'reset should clear applied library search');
+    // Share import/copy are cancelled by closing the modal.
+    assert.ok(indexHtml.includes('playlistShareImportToken++') &&
+        indexHtml.includes('importToken !== playlistShareImportToken'),
+        'closing share modal should cancel pending import');
+    // Save failures are not overwritten by success toasts.
+    assert.ok(indexHtml.includes('const saved = savePlaylists();') &&
+        indexHtml.includes('if (saved) showToast'),
+        'success toasts should depend on save success');
+    // Recommendation pause reasons do not overwrite each other.
+    assert.ok(indexHtml.includes('recommendPauseReasons') &&
+        indexHtml.includes("document.querySelector('.modal-overlay.show')"),
+        'carousel pause should be reason-based and modal-aware');
+    // Picker keeps original track order across uncheck/recheck.
+    assert.ok(indexHtml.includes('playlistPickerInitialOrder'),
+        'picker should preserve initial order');
+    // Unselected player hero must not operate the playing track.
+    assert.ok(indexHtml.includes("el.disabled = !hasPlayerSelection"),
+        'transport controls should disable without a selection');
+    // Detail modal closes from the backdrop, drag-out does not.
+    assert.ok(indexHtml.includes('bindOverlayDismiss') &&
+        indexHtml.includes("getElementById('detail-modal'), closeDetailModal"),
+        'detail modal should dismiss from backdrop press');
+    // Recommendation stack cannot exceed the content column.
+    assert.ok(css.includes('grid-template-columns: minmax(0, 1fr);') &&
+        css.includes('.recommend-stack {\n    overflow: hidden;'),
+        'recommend stack should be width-constrained');
+    // SW fetch options are honoured and cache writes cannot fail reads.
+    assert.ok(sw.includes('...(options || {})') &&
+        sw.includes('.catch(() => {})'),
+        'service worker should pass options and tolerate cache failures');
 });

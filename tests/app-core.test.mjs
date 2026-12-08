@@ -575,3 +575,23 @@ test('speech duration estimate is stable and rate-aware', () => {
     assert.equal(core.estimateSpeechDuration('あ', 99),
         core.estimateSpeechDuration('あ', 1.25));
 });
+
+
+test('audit boundaries: filter state, formatting and speech settings', () => {
+    // selectedChars as a plain array still filters.
+    const state = core.createFilterState();
+    state.selectedChars = ['game_1'];
+    const filtered = core.filterAndSortMusics(musics, state);
+    assert.ok(filtered.length < musics.length && filtered.length > 0);
+    // Corrupt string values must not explode into per-character sets.
+    const corrupt = core.createFilterState({ activeTag: 'vocaloid', selectedChars: 'game_1' });
+    assert.equal(corrupt.activeTag.size, 0);
+    assert.equal(corrupt.selectedChars.size, 0);
+    assert.equal(core.formatTime(-61), '0:00');
+    assert.equal(core.formatDate('not-a-date'), '-');
+    const speech = core.normalizeSpeechSettings({
+        rate: NaN, order: ['title', 'title', 'credits']
+    });
+    assert.equal(speech.rate, 1.0);
+    assert.equal(speech.order.filter(k => k === 'title').length, 1);
+});

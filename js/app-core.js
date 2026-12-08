@@ -56,13 +56,14 @@
     function formatDate(ms) {
         if (!ms) return '-';
         var d = new Date(ms);
+        if (isNaN(d.getTime())) return '-';
         function pad(n) { return String(n).padStart(2, '0'); }
         return d.getFullYear() + '/' + pad(d.getMonth() + 1) + '/' + pad(d.getDate()) +
             ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
     }
 
     function formatTime(sec) {
-        if (isNaN(sec) || !isFinite(sec)) return '0:00';
+        if (isNaN(sec) || !isFinite(sec) || sec < 0) return '0:00';
         var m = Math.floor(sec / 60);
         var s = Math.floor(sec % 60);
         return m + ':' + s.toString().padStart(2, '0');
@@ -259,10 +260,12 @@
             ? source.searchOperator : 'and';
         target.publishedFrom = source.publishedFrom || '';
         target.publishedTo = source.publishedTo || '';
-        target.activeTag = new Set(source.activeTag || []);
+        target.activeTag = new Set(Array.isArray(source.activeTag) || source.activeTag instanceof Set
+            ? source.activeTag : []);
         target.activeWritten = ['all', 'newly', 'cover'].indexOf(source.activeWritten) >= 0
             ? source.activeWritten : 'all';
-        target.selectedChars = new Set(source.selectedChars || []);
+        target.selectedChars = new Set(Array.isArray(source.selectedChars) || source.selectedChars instanceof Set
+            ? source.selectedChars : []);
         target.sortKey = SORT_KEYS.indexOf(source.sortKey) >= 0 ? source.sortKey : 'publishedAt';
         target.sortOrder = source.sortOrder === 'asc' ? 'asc' : 'desc';
         target.sortDiff = DIFF_ORDER.indexOf(source.sortDiff) >= 0 ? source.sortDiff : 'easy';
@@ -412,7 +415,8 @@
         var normalizedSearch = normalizeSearchText(state.searchTerm).trim();
         var mode = SEARCH_OPERATORS.indexOf(state.searchOperator) >= 0 ? state.searchOperator : 'and';
         var tagsSelected = state.activeTag instanceof Set ? state.activeTag : new Set(state.activeTag || []);
-        var charsSelected = state.selectedChars instanceof Set ? state.selectedChars : new Set();
+        var charsSelected = state.selectedChars instanceof Set ? state.selectedChars
+            : new Set(Array.isArray(state.selectedChars) ? state.selectedChars : []);
         var fromTime = state.publishedFrom
             ? new Date(state.publishedFrom + 'T00:00:00').getTime() : null;
         var toTime = state.publishedTo
@@ -1234,6 +1238,10 @@
                 chunks.push(result.value);
             }
         })();
+        // The read loop can reject (oversize) while the writer is still
+        // being awaited; without an early handler that surfaces as an
+        // unhandled rejection even though the error is handled below.
+        readPromise.catch(function () {});
         try {
             await writer.write(bytes);
             await writer.close();
@@ -1442,14 +1450,16 @@
         }
         var validKeys = Object.keys(SPEECH_ITEM_LABELS);
         var savedOrder = Array.isArray(parsed.order)
-            ? parsed.order.filter(function (k) { return validKeys.indexOf(k) >= 0; })
+            ? parsed.order.filter(function (k, i, arr) {
+                return validKeys.indexOf(k) >= 0 && arr.indexOf(k) === i;
+            })
             : [];
         var order = savedOrder.concat(DEFAULT_SPEECH_SETTINGS.order.filter(function (k) {
             return savedOrder.indexOf(k) < 0;
         }));
         var settings = Object.assign({}, DEFAULT_SPEECH_SETTINGS, {
             enabled: parsed.enabled !== false,
-            rate: typeof parsed.rate === 'number'
+            rate: typeof parsed.rate === 'number' && isFinite(parsed.rate)
                 ? Math.max(0.75, Math.min(1.25, parsed.rate)) : 1.0,
             order: order,
             timing: parsed.timing === 'end' ? 'end' : 'start'

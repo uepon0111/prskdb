@@ -9,7 +9,7 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "theme_color": "#00bcd4",
+  "theme_color": "#e6fbff",
   "background_color": "#f8fafc",
   "categories": ["music", "entertainment"],
   "icons": [

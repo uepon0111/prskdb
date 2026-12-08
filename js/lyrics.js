@@ -216,15 +216,27 @@
                 }
                 var key = id + '.' + hash;
                 var resource = resources.get(key);
+                if (resource) {
+                    // Refresh LRU order; payloads are kept for reuse but
+                    // bounded so a long session cannot accumulate every
+                    // song ever played.
+                    resources.delete(key);
+                    resources.set(key, resource);
+                }
                 if (!resource) {
                     resource = fetchJson(key + '.json', 'default', function (data) {
                         if (!isObject(data) || Number(data.musicId) !== id ||
                                 !isFiniteNumber(data.duration) || data.duration < 0 ||
-                                (data.format !== 'lrc' && data.format !== 'bilingual_json')) {
+                                (data.format !== 'lrc' && data.format !== 'bilingual_json') ||
+                                (data.format === 'lrc' && typeof data.lrc !== 'string') ||
+                                (data.format === 'bilingual_json' && !Array.isArray(data.lines))) {
                             throw validationFailure('Lyrics: invalid payload');
                         }
                     });
                     resources.set(key, resource);
+                    while (resources.size > 24) {
+                        resources.delete(resources.keys().next().value);
+                    }
                     resource.catch(function () {
                         if (resources.get(key) === resource) resources.delete(key);
                     });
@@ -682,6 +694,10 @@
                     line.end >= line.start && typeof line.text === 'string' && line.text;
             })
             .map(function (line) {
+                // Published timings should never be negative; clamp so a
+                // line click cannot seek before the start.
+                line.start = Math.max(0, line.start);
+                line.end = Math.max(line.start, line.end);
                 var result = cleanLine(line);
                 if (fixed.has(line)) fixed.add(result);
                 return result;
