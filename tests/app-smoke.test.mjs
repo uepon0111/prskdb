@@ -863,6 +863,18 @@ test('smoke: lyrics panel and modal section render singers, icons and sync', asy
     assert.equal(section.querySelectorAll('.lyrics-line').length, 2, section.textContent);
     assert.match(section.textContent, /星乃一歌/);
     assert.equal(section.querySelectorAll('.lyrics-legend-icon').length, 1);
+    // Legend dot keeps the character base colour (一歌 #33AAEE); lyric text
+    // uses a darkened version readable on white (contrast >= 4.5).
+    assert.equal(section.querySelector('.lyrics-legend-dot').style.background, '#33AAEE');
+    const pieceColor = section.querySelector('.lyrics-piece').style.color;
+    assert.match(pieceColor, /^#[0-9a-f]{6}$/);
+    assert.notEqual(pieceColor.toLowerCase(), '#33aaee');
+    const lum = [1, 3, 5].map((i) => {
+        const c = parseInt(pieceColor.slice(i, i + 2), 16) / 255;
+        return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    });
+    assert.ok(1.05 / (0.2126 * lum[0] + 0.7152 * lum[1] + 0.0722 * lum[2] + 0.05) >= 4.5,
+        pieceColor);
     assert.equal(section.querySelector('.lyrics-source'), null);
     assert.ok(section.querySelector('rt'));
 
